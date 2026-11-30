@@ -9,7 +9,10 @@ export class TraceStore {
     maxEntries = DEFAULT_TRACE_BUFFER_SIZE,
     private readonly eventBus?: BridgeEventBus,
   ) {
-    this.maxEntries = Math.max(1, maxEntries);
+    this.maxEntries =
+      Number.isFinite(maxEntries) && maxEntries >= 1
+        ? Math.floor(maxEntries)
+        : DEFAULT_TRACE_BUFFER_SIZE;
   }
 
   record(entry: TraceEntry): void {
@@ -22,8 +25,8 @@ export class TraceStore {
 
   list(limit?: number): TraceEntry[] {
     const items = [...this.entries].reverse();
-    if (limit !== undefined && limit > 0) {
-      return items.slice(0, limit);
+    if (limit !== undefined && Number.isFinite(limit) && limit > 0) {
+      return items.slice(0, Math.floor(limit));
     }
     return items;
   }
