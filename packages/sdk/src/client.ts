@@ -210,6 +210,9 @@ export class AntigravityBridgeClient {
         lastError = err;
         if (attempt >= this.retries) {
           if (err instanceof BridgeClientError) throw err;
+          if (err instanceof Error && err.name === 'AbortError') {
+            throw new BridgeClientError(`Request timed out after ${this.timeoutMs}ms`);
+          }
           const msg = err instanceof Error ? err.message : String(err);
           throw new BridgeClientError(msg);
         }
