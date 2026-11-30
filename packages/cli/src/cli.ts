@@ -221,7 +221,7 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
 
       case 'traces': {
         const limit = parsePositiveIntFlag(values.limit, 'limit');
-        const res = await client.traces(Number.isFinite(limit) ? limit : undefined);
+        const res = await client.traces(limit);
         if (values.json) {
           emitJson(res);
         } else if (res.traces.length === 0) {
@@ -429,8 +429,7 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
       }
 
       case 'logs': {
-        const limit = parsePositiveIntFlag(values.limit, 'limit');
-        const parsedLimit = Number.isFinite(limit) ? limit : undefined;
+        const parsedLimit = parsePositiveIntFlag(values.limit, 'limit');
 
         if (values.network) {
           const res = await client.networkLogs({
