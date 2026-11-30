@@ -423,4 +423,21 @@ describe('@antigravity-bridge/sdk', () => {
       params: { ref: '@e2' },
     });
   });
+
+  it('throws descriptive timeout error on AbortError and falls back on empty baseUrl', async () => {
+    const abortFetch: typeof globalThis.fetch = async () => {
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      throw err;
+    };
+
+    const client = new AntigravityBridgeClient({
+      baseUrl: '   ',
+      timeoutMs: 1234,
+      fetch: abortFetch,
+    });
+
+    expect(client.baseUrl).toBe('http://127.0.0.1:8766');
+    await expect(client.health()).rejects.toThrow('Request timed out after 1234ms');
+  });
 });
