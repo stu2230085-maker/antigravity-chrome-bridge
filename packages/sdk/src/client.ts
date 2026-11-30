@@ -144,7 +144,11 @@ export class AntigravityBridgeClient {
   private readonly fetchImpl: typeof globalThis.fetch;
 
   constructor(options: AntigravityBridgeClientOptions = {}) {
-    const rawUrl = options.baseUrl ?? `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`;
+    const trimmedUrl = options.baseUrl?.trim();
+    const rawUrl =
+      trimmedUrl && trimmedUrl.length > 0
+        ? trimmedUrl
+        : `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`;
     this.baseUrl = rawUrl.replace(/\/+$/, '');
     this.sessionId = options.sessionId;
     this.authToken = options.authToken;
