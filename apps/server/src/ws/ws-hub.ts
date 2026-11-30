@@ -62,7 +62,12 @@ export function attachWsHub(
     ws.on('message', (raw) => {
       let data: Record<string, unknown>;
       try {
-        data = JSON.parse(raw.toString()) as Record<string, unknown>;
+        const parsedJson: unknown = JSON.parse(raw.toString());
+        if (typeof parsedJson !== 'object' || parsedJson === null || Array.isArray(parsedJson)) {
+          logger.warn('Received non-object JSON message from extension');
+          return;
+        }
+        data = parsedJson as Record<string, unknown>;
       } catch {
         logger.warn(
           `Received non-JSON message from extension: ${raw.toString().substring(0, 200)}`,
