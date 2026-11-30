@@ -332,15 +332,7 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
           io.stderr('Usage: agb wait <selector> [--timeout <ms>]');
           return 1;
         }
-        let timeoutMs: number | undefined;
-        if (values.timeout !== undefined) {
-          const parsedTimeout = Number(values.timeout);
-          if (!Number.isInteger(parsedTimeout) || parsedTimeout <= 0) {
-            io.stderr('Error: --timeout must be a positive integer (milliseconds)');
-            return 1;
-          }
-          timeoutMs = parsedTimeout;
-        }
+        const timeoutMs = parsePositiveIntFlag(values.timeout, 'timeout');
         const res = await client.waitFor(selector, timeoutMs);
         if (values.json) {
           emitJson(res);
