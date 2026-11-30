@@ -322,7 +322,7 @@ Chrome ツールバーの拡張機能アイコンのコンテキストメニュ�
 | `get_console_logs` | **v2** コンソールログ取得 (CDP) | `level` (`all`/`error`/`warn`/`info`/`log`), `limit`, `clear`, `tabId` |
 | `get_network_logs` | **v2** ネットワーク通信ログ取得 (CDP) | `urlPattern`, `errorsOnly`, `limit`, `clear`, `tabId` |
 
-### iframe 操作 & スクリプト・待機
+### iframe 操作 & スクリプト・待機　
 
 | コマンド | 説明 | 主なパラメータ |
 |:---|:---|:---|
