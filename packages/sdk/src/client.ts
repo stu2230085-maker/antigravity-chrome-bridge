@@ -154,9 +154,7 @@ export class AntigravityBridgeClient {
     this.sessionId = options.sessionId;
     this.authToken = options.authToken;
     this.timeoutMs =
-      options.timeoutMs !== undefined &&
-      Number.isFinite(options.timeoutMs) &&
-      options.timeoutMs > 0
+      options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
         ? options.timeoutMs
         : DEFAULT_COMMAND_TIMEOUT_MS;
     this.retries =
