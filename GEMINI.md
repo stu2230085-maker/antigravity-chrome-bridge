@@ -30,14 +30,14 @@ Gemini Web 版から GitHub 公式リモート MCP サーバー（`https://api.g
 
 v2.1 時点の実装に基づく、よく変更・監査対象となる主要ファイルと注意点です。
 
-| 領域 | 主要ファイル | 実装上の重要ポイント |
-| :--- | :--- | :--- |
-| **プロトコル / 共通定数** | `packages/protocol/src/commands.ts`<br>`packages/protocol/src/messages.ts`<br>`packages/protocol/src/constants.ts` | `validateTypedCommand` で全コマンドのアクション・パラメータを Zod 検証。`formatCompactSnapshot` で省トークン出力を生成。`DEFAULT_WS_URL` は `ws://127.0.0.1:8767`、`DEFAULT_CDP_IDLE_DETACH_MS` は `30_000`。 |
-| **サーバー境界 / 認証 / URL ポリシー** | `apps/server/src/middleware/security.ts`<br>`apps/server/src/routes/api.ts`<br>`apps/server/src/ws/ws-hub.ts`<br>`apps/server/src/config.ts` | `createCsrfAndOriginMiddleware` で外部 `Origin` を `403`、Simple Request (`text/plain` 等) を `415` 遮断。WS も `isAllowedOrigin` で `4003` 拒否。トークン照合は `tokensMatch` (`timingSafeEqual`)。`/command`・`/api/v2/batch`・`/api/v2/workflows` の入口で `validateTypedCommand` と `validateCommandPolicy` を強制。`X-Forwarded-For` は `AGB_TRUST_PROXY=true` 時のみ信頼。 |
-| **拡張機能 SW / WS 接続** | `apps/extension/src/background/ws-client.ts`<br>`apps/extension/src/background/index.ts`<br>`apps/extension/src/popup/popup.ts` | `WsClient.connect()` は `connectInFlight` single-flight ロックで重複接続を防止し、`hello` ハンドシェイクに `authToken` を含める。 |
-| **拡張機能 Scripting / Snapshot** | `apps/extension/src/engines/scripting/content.ts`<br>`apps/extension/src/engines/scripting/dom.ts`<br>`apps/extension/src/engines/snapshot/index.ts` | `cmdEvaluate` は `new Function` を使わず CDP `Runtime.evaluate` を使用。`cmdClick`/`cmdType` は `engine: 'auto'` 時に CDP へ自動フォールバック。`queryDeep` と `cmdSnapshot` は Open Shadow DOM を走査するため、注入 `func` 内の完全自己完結性を維持すること。 |
-| **拡張機能 CDP ライフサイクル** | `apps/extension/src/engines/cdp/debugger-manager.ts`<br>`apps/extension/src/engines/cdp/telemetry.ts`<br>`apps/extension/src/engines/cdp/actions.ts` | `DebuggerManager` は 30 秒アイドルで自動 `detach` するが、`cmdGetConsoleLogs` / `cmdGetNetworkLogs` が `pinTelemetry(tabId)` を呼んだタブは監視維持のため自動デタッチ対象外。 |
-| **MCP / CLI / SDK** | `packages/mcp/src/server.ts`<br>`packages/cli/src/cli.ts`<br>`packages/sdk/src/client.ts` | MCP は全 25 ツールを登録（`browser_snapshot` の `format: "compact"` 対応）。CLI (`agb`) は `--compact`・`wait`・`url` 等を提供。いずれも通信は `@antigravity-bridge/sdk` 経由に統一。 |
+| 領域                                   | 主要ファイル                                                                                                                                         | 実装上の重要ポイント                                                                                                                                                                                                                                                                                                                                                             |
+| :------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **プロトコル / 共通定数**              | `packages/protocol/src/commands.ts`<br>`packages/protocol/src/messages.ts`<br>`packages/protocol/src/constants.ts`                                   | `validateTypedCommand` で全コマンドのアクション・パラメータを Zod 検証。`formatCompactSnapshot` で省トークン出力を生成。`DEFAULT_WS_URL` は `ws://127.0.0.1:8767`、`DEFAULT_CDP_IDLE_DETACH_MS` は `30_000`。                                                                                                                                                                    |
+| **サーバー境界 / 認証 / URL ポリシー** | `apps/server/src/middleware/security.ts`<br>`apps/server/src/routes/api.ts`<br>`apps/server/src/ws/ws-hub.ts`<br>`apps/server/src/config.ts`         | `createCsrfAndOriginMiddleware` で外部 `Origin` を `403`、Simple Request (`text/plain` 等) を `415` 遮断。WS も `isAllowedOrigin` で `4003` 拒否。トークン照合は `tokensMatch` (`timingSafeEqual`)。`/command`・`/api/v2/batch`・`/api/v2/workflows` の入口で `validateTypedCommand` と `validateCommandPolicy` を強制。`X-Forwarded-For` は `AGB_TRUST_PROXY=true` 時のみ信頼。 |
+| **拡張機能 SW / WS 接続**              | `apps/extension/src/background/ws-client.ts`<br>`apps/extension/src/background/index.ts`<br>`apps/extension/src/popup/popup.ts`                      | `WsClient.connect()` は `connectInFlight` single-flight ロックで重複接続を防止し、`hello` ハンドシェイクに `authToken` を含める。                                                                                                                                                                                                                                                |
+| **拡張機能 Scripting / Snapshot**      | `apps/extension/src/engines/scripting/content.ts`<br>`apps/extension/src/engines/scripting/dom.ts`<br>`apps/extension/src/engines/snapshot/index.ts` | `cmdEvaluate` は `new Function` を使わず CDP `Runtime.evaluate` を使用。`cmdClick`/`cmdType` は `engine: 'auto'` 時に CDP へ自動フォールバック。`queryDeep` と `cmdSnapshot` は Open Shadow DOM を走査するため、注入 `func` 内の完全自己完結性を維持すること。                                                                                                                   |
+| **拡張機能 CDP ライフサイクル**        | `apps/extension/src/engines/cdp/debugger-manager.ts`<br>`apps/extension/src/engines/cdp/telemetry.ts`<br>`apps/extension/src/engines/cdp/actions.ts` | `DebuggerManager` は 30 秒アイドルで自動 `detach` するが、`cmdGetConsoleLogs` / `cmdGetNetworkLogs` が `pinTelemetry(tabId)` を呼んだタブは監視維持のため自動デタッチ対象外。                                                                                                                                                                                                    |
+| **MCP / CLI / SDK**                    | `packages/mcp/src/server.ts`<br>`packages/cli/src/cli.ts`<br>`packages/sdk/src/client.ts`                                                            | MCP は全 25 ツールを登録（`browser_snapshot` の `format: "compact"` 対応）。CLI (`agb`) は `--compact`・`wait`・`url` 等を提供。いずれも通信は `@antigravity-bridge/sdk` 経由に統一。                                                                                                                                                                                            |
 
 > **ビルド・フォーマット注意**: Biome (`biome.json`) は `.md` ファイルもチェック対象に含めます。ローカル作業時はコミット前に `pnpm lint:fix` を実行し、ルート `package.json` の既存スクリプト構成（`pnpm -r build/typecheck/test`）は勝手に書き換えないこと。
 
@@ -47,12 +47,12 @@ v2.1 時点の実装に基づく、よく変更・監査対象となる主要フ
 
 クラウドエージェントへタスクを委譲する場合は、`.github/ISSUE_TEMPLATE/agent_task.md` の構成（対象ワークスペース・ファイル境界・MV3/セキュリティ不変条件・検証ゲート）を満たす Issue を作成し、以下の Bot またはラベルを指定します。
 
-| エージェント | 指定方法 (`login` / Label) | 主な用途・特徴 |
-| :--- | :--- | :--- |
-| **GitHub Copilot SWE Agent** | Assignee: `copilot-swe-agent` | 定型機能追加・テスト拡充・Draft PR の自動起票 |
-| **Anthropic Claude Code Agent** | Assignee: `anthropic-code-agent` | セキュリティ境界・複雑な非同期／CDP 制御の実装・監査 |
-| **OpenAI Codex Agent** | Assignee: `openai-code-agent` | マルチパッケージ横断リファクタリング・CLI/SDK 拡張 |
-| **Google Jules** | Label: `jules` | Jules GitHub App 連携時のバックグラウンド自律実装（※利用可能時のみ） |
+| エージェント                    | 指定方法 (`login` / Label)       | 主な用途・特徴                                                       |
+| :------------------------------ | :------------------------------- | :------------------------------------------------------------------- |
+| **GitHub Copilot SWE Agent**    | Assignee: `copilot-swe-agent`    | 定型機能追加・テスト拡充・Draft PR の自動起票                        |
+| **Anthropic Claude Code Agent** | Assignee: `anthropic-code-agent` | セキュリティ境界・複雑な非同期／CDP 制御の実装・監査                 |
+| **OpenAI Codex Agent**          | Assignee: `openai-code-agent`    | マルチパッケージ横断リファクタリング・CLI/SDK 拡張                   |
+| **Google Jules**                | Label: `jules`                   | Jules GitHub App 連携時のバックグラウンド自律実装（※利用可能時のみ） |
 
 > `agy-cloud-agents` スキル（`~/.gemini/config/skills/github-cloud-agents/scripts/gh_cloud_agent.py`）が導入されている環境では、`actors` / `assign` / `status` / `merge` サブコマンドでシェルエスケープ問題を起こさず安全に操作できます。
 
