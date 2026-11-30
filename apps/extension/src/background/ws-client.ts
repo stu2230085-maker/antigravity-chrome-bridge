@@ -152,7 +152,12 @@ export class WsClient {
         socket.onmessage = async (event: MessageEvent<string>) => {
           let message: Record<string, unknown>;
           try {
-            message = JSON.parse(event.data) as Record<string, unknown>;
+            const parsed: unknown = JSON.parse(event.data);
+            if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+              console.error('[Antigravity ERROR] Non-object JSON received:', event.data);
+              return;
+            }
+            message = parsed as Record<string, unknown>;
           } catch {
             console.error('[Antigravity ERROR] Invalid JSON received:', event.data);
             return;
