@@ -84,6 +84,17 @@ function parseBatchFileContent(raw: string): { steps: BatchStep[]; stopOnError?:
   throw new Error('Batch file must contain a JSON array of steps or an object with "steps"');
 }
 
+function parsePositiveIntFlag(raw: string | undefined, flagName: string): number | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new Error(`Invalid --${flagName} value "${raw}": expected a positive integer`);
+  }
+  return n;
+}
+
 export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): Promise<number> {
   const io: CliIo = {
     stdout: ioOverrides.stdout ?? ((line) => console.log(line)),
@@ -199,7 +210,7 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
       }
 
       case 'traces': {
-        const limit = values.limit ? Number(values.limit) : undefined;
+        const limit = parsePositiveIntFlag(values.limit, 'limit');
         const res = await client.traces(Number.isFinite(limit) ? limit : undefined);
         if (values.json) {
           emitJson(res);
