@@ -176,9 +176,10 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
   const args = positionals.slice(1);
 
   const client = new AntigravityBridgeClient({
-    baseUrl: values.url ?? io.env.AGB_URL ?? `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`,
-    sessionId: values.session ?? io.env.AGB_SESSION,
-    authToken: values.token ?? io.env.AGB_TOKEN,
+    baseUrl:
+      values.url?.trim() || io.env.AGB_URL?.trim() || `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`,
+    sessionId: values.session?.trim() || io.env.AGB_SESSION?.trim() || undefined,
+    authToken: values.token?.trim() || io.env.AGB_TOKEN?.trim() || undefined,
     fetch: io.fetch,
   });
 
