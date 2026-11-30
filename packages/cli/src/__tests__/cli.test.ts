@@ -320,9 +320,14 @@ describe('@antigravity-bridge/cli', () => {
   });
 
   it('rejects invalid --limit values with non-zero exit code', async () => {
-    for (const badLimit of ['0', '-5', 'abc', '1.5']) {
+    for (const args of [
+      ['traces', '--limit', '0'],
+      ['traces', '--limit=-5'],
+      ['traces', '--limit', 'abc'],
+      ['traces', '--limit', '1.5'],
+    ]) {
       const mem = createMemoryIo();
-      expect(await runCli(['traces', '--limit', badLimit], mem.io)).toBe(1);
+      expect(await runCli(args, mem.io)).toBe(1);
       expect(mem.err.join('\n')).toContain('Invalid --limit value');
     }
   });
