@@ -318,4 +318,12 @@ describe('@antigravity-bridge/cli', () => {
       expect(mem.err.join('\n')).toContain('Unknown command');
     }
   });
+
+  it('rejects invalid --limit values with non-zero exit code', async () => {
+    for (const badLimit of ['0', '-5', 'abc', '1.5']) {
+      const mem = createMemoryIo();
+      expect(await runCli(['traces', '--limit', badLimit], mem.io)).toBe(1);
+      expect(mem.err.join('\n')).toContain('Invalid --limit value');
+    }
+  });
 });
