@@ -64,13 +64,19 @@ export function formatSnapshotElement(el: SnapshotElement): string {
 
 function decodeBase64DataUrl(dataUrl: string): Uint8Array {
   const commaIdx = dataUrl.indexOf(',');
-  const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  const base64 = (commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl).trim();
+  if (!base64) {
+    throw new Error('Empty screenshot data URL');
+  }
   return Uint8Array.from(Buffer.from(base64, 'base64'));
 }
 
 function parseBatchFileContent(raw: string): { steps: BatchStep[]; stopOnError?: boolean } {
   const parsed = JSON.parse(raw) as unknown;
   if (Array.isArray(parsed)) {
+    if (parsed.length === 0) {
+      throw new Error('Batch file must contain at least one step');
+    }
     return { steps: parsed as BatchStep[] };
   }
   if (
@@ -79,6 +85,9 @@ function parseBatchFileContent(raw: string): { steps: BatchStep[]; stopOnError?:
     Array.isArray((parsed as { steps?: unknown }).steps)
   ) {
     const obj = parsed as { steps: BatchStep[]; stopOnError?: boolean };
+    if (obj.steps.length === 0) {
+      throw new Error('Batch file "steps" array must not be empty');
+    }
     return { steps: obj.steps, stopOnError: obj.stopOnError };
   }
   throw new Error('Batch file must contain a JSON array of steps or an object with "steps"');
