@@ -148,7 +148,12 @@ export class AntigravityBridgeClient {
     this.baseUrl = rawUrl.replace(/\/+$/, '');
     this.sessionId = options.sessionId;
     this.authToken = options.authToken;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
+    this.timeoutMs =
+      options.timeoutMs !== undefined &&
+      Number.isFinite(options.timeoutMs) &&
+      options.timeoutMs > 0
+        ? options.timeoutMs
+        : DEFAULT_COMMAND_TIMEOUT_MS;
     this.retries = Math.max(0, options.retries ?? 0);
     this.fetchImpl = options.fetch ?? globalThis.fetch;
   }
@@ -237,7 +242,10 @@ export class AntigravityBridgeClient {
   }
 
   traces(limit?: number): Promise<TracesResult> {
-    const query = limit !== undefined ? `?limit=${encodeURIComponent(String(limit))}` : '';
+    const validLimit =
+      limit !== undefined && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : undefined;
+    const query =
+      validLimit !== undefined ? `?limit=${encodeURIComponent(String(validLimit))}` : '';
     return this.requestJson<TracesResult>(`/api/v2/traces${query}`);
   }
 
