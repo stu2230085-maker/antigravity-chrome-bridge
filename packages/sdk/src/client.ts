@@ -129,10 +129,11 @@ export class BridgeClientError extends Error {
 }
 
 export function splitTarget(target: string): { ref?: string; selector?: string } {
-  if (/^@e\d+$/.test(target.trim())) {
-    return { ref: target.trim() };
+  const trimmed = target.trim();
+  if (/^@e\d+$/.test(trimmed)) {
+    return { ref: trimmed };
   }
-  return { selector: target };
+  return { selector: trimmed };
 }
 
 export class AntigravityBridgeClient {
@@ -158,7 +159,10 @@ export class AntigravityBridgeClient {
       options.timeoutMs > 0
         ? options.timeoutMs
         : DEFAULT_COMMAND_TIMEOUT_MS;
-    this.retries = Math.max(0, options.retries ?? 0);
+    this.retries =
+      options.retries !== undefined && Number.isFinite(options.retries) && options.retries > 0
+        ? Math.floor(options.retries)
+        : 0;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
   }
 
