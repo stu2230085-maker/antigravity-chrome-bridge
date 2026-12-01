@@ -6,7 +6,7 @@
   "license": "MIT",
   "packageManager": "pnpm@12.21.0",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=26.14.0"
   },
   "scripts": {
     "start": "pnpm --filter @antigravity-bridge/server start",
