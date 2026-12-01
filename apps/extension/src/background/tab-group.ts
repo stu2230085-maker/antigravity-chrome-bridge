@@ -54,8 +54,8 @@ export async function addTabToGroup(tabId: number): Promise<void> {
 
 export async function getOrCreateGroupTab(): Promise<chrome.tabs.Tab> {
   const groupId = await ensureTabGroup();
-  const allTabs = await chrome.tabs.query({});
-  const groupTabs = allTabs.filter((t) => t.groupId === groupId);
+  const queriedTabs = await chrome.tabs.query({ groupId });
+  const groupTabs = queriedTabs.filter((t) => t.groupId === groupId);
 
   if (groupTabs.length > 0) {
     const usableTab = groupTabs.find((t) => !t.url?.startsWith('chrome://newtab')) ?? groupTabs[0];
@@ -79,18 +79,36 @@ export async function resolveTab(params: Record<string, unknown> = {}): Promise<
 
 export function waitForTabLoad(tabId: number, timeoutMs = 10000): Promise<void> {
   return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
+    let settled = false;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
       chrome.tabs.onUpdated.removeListener(listener);
       resolve();
-    }, timeoutMs);
+    };
+
+    const timeout = setTimeout(finish, timeoutMs);
 
     const listener = (updatedTabId: number, changeInfo: chrome.tabs.TabChangeInfo): void => {
       if (updatedTabId === tabId && changeInfo.status === 'complete') {
-        clearTimeout(timeout);
-        chrome.tabs.onUpdated.removeListener(listener);
-        resolve();
+        finish();
       }
     };
     chrome.tabs.onUpdated.addListener(listener);
+
+    // Avoid hanging for full timeoutMs when the tab already finished loading before listener attach
+    if (typeof chrome.tabs.get === 'function') {
+      void chrome.tabs
+        .get(tabId)
+        .then((tab) => {
+          if (tab?.status === 'complete') {
+            finish();
+          }
+        })
+        .catch(() => {
+          // Tab may have been closed or unavailable; rely on timeout/listener
+        });
+    }
   });
 }

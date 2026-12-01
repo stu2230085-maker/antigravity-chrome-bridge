@@ -199,7 +199,11 @@ export class RecorderManager {
   private isRecording = false;
   private recordingTabId: number | null = null;
   private steps: RecordedStep[] = [];
-  private commandHistory: CommandFeedItem[] = [];
+  private readonly commandHistoryRing: (CommandFeedItem | undefined)[] = new Array(
+    MAX_COMMAND_FEED_ITEMS,
+  );
+  private commandHistoryHead = 0;
+  private commandHistoryCount = 0;
 
   getState(): RecorderState {
     return {
@@ -210,13 +214,23 @@ export class RecorderManager {
   }
 
   getCommandHistory(): CommandFeedItem[] {
-    return [...this.commandHistory];
+    const result: CommandFeedItem[] = new Array(this.commandHistoryCount);
+    for (let i = 0; i < this.commandHistoryCount; i++) {
+      const idx =
+        (this.commandHistoryHead + this.commandHistoryCount - 1 - i) % MAX_COMMAND_FEED_ITEMS;
+      result[i] = this.commandHistoryRing[idx] as CommandFeedItem;
+    }
+    return result;
   }
 
   recordCommandExecution(item: CommandFeedItem): void {
-    this.commandHistory.unshift(item);
-    if (this.commandHistory.length > MAX_COMMAND_FEED_ITEMS) {
-      this.commandHistory.length = MAX_COMMAND_FEED_ITEMS;
+    const writeIndex =
+      (this.commandHistoryHead + this.commandHistoryCount) % MAX_COMMAND_FEED_ITEMS;
+    this.commandHistoryRing[writeIndex] = item;
+    if (this.commandHistoryCount < MAX_COMMAND_FEED_ITEMS) {
+      this.commandHistoryCount++;
+    } else {
+      this.commandHistoryHead = (this.commandHistoryHead + 1) % MAX_COMMAND_FEED_ITEMS;
     }
     this.broadcastCommandFeed();
   }
@@ -377,7 +391,7 @@ export class RecorderManager {
     chrome.runtime
       .sendMessage({
         type: 'command_feed_update',
-        history: [...this.commandHistory],
+        history: this.getCommandHistory(),
       })
       .catch(() => {
         // Side panel / popup may not be open — ignore

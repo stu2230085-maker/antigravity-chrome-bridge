@@ -624,4 +624,49 @@ describe('@antigravity-bridge/extension Phase 2 engines', () => {
       globalThis.WebSocket = originalWs;
     }
   });
+
+  it('handles ring buffer wrap-around beyond 200 events and uses depth:0 for upload_file', async () => {
+    await executeCommand({ action: 'get_console_logs', params: {} });
+
+    for (let i = 1; i <= 250; i++) {
+      mockChrome.emitDebuggerEvent(101, 'Runtime.consoleAPICalled', {
+        type: 'log',
+        args: [{ type: 'string', value: `msg-${i}` }],
+        timestamp: i,
+      });
+      mockChrome.emitDebuggerEvent(101, 'Network.requestWillBeSent', {
+        requestId: `req-${i}`,
+        request: { url: `https://example.com/${i}`, method: 'GET' },
+        wallTime: i,
+      });
+    }
+
+    const consoleRes = await executeCommand({
+      action: 'get_console_logs',
+      params: { limit: 200 },
+    });
+    const consoleLogs = consoleRes.logs as Array<{ text: string }>;
+    expect(consoleLogs).toHaveLength(200);
+    expect(consoleLogs[0]?.text).toBe('msg-51');
+    expect(consoleLogs[199]?.text).toBe('msg-250');
+
+    const netRes = await executeCommand({
+      action: 'get_network_logs',
+      params: { limit: 200 },
+    });
+    const netLogs = netRes.logs as Array<{ requestId: string }>;
+    expect(netLogs).toHaveLength(200);
+    expect(netLogs[0]?.requestId).toBe('req-51');
+    expect(netLogs[199]?.requestId).toBe('req-250');
+
+    await executeCommand({
+      action: 'upload_file',
+      params: { selector: 'input[type="file"]', files: ['/tmp/doc.pdf'] },
+    });
+    expect(mockChrome.debugger.sendCommand).toHaveBeenCalledWith(
+      { tabId: 101 },
+      'DOM.getDocument',
+      { depth: 0 },
+    );
+  });
 });

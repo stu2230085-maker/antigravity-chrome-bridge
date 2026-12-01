@@ -10,11 +10,13 @@ import {
 import { Hono } from 'hono';
 import type { Logger } from '../logger.js';
 import {
+  type CompiledUrlPolicy,
+  compileUrlPolicy,
   createAuthMiddleware,
   createCsrfAndOriginMiddleware,
   createRateLimitMiddleware,
   type SecurityConfig,
-  validateCommandPolicy,
+  validateCommandPolicyWithCompiled,
 } from '../middleware/security.js';
 import type { BridgeEventBus } from '../services/event-bus.js';
 import { NoConnectedSessionError, type SessionManager } from '../services/session-manager.js';
@@ -22,6 +24,9 @@ import type { TraceStore } from '../services/trace-store.js';
 import type { WorkflowStore } from '../services/workflow-store.js';
 import { readDashboardAsset, resolveDashboardDistDir } from './dashboard.js';
 import { buildOpenApiSpec, renderDocsHtml } from './openapi.js';
+
+const SSE_TEXT_ENCODER = new TextEncoder();
+const SSE_HEARTBEAT_CHUNK = SSE_TEXT_ENCODER.encode(': heartbeat\n\n');
 
 interface BatchExecutionSummary {
   success: boolean;
@@ -101,12 +106,12 @@ function formatSseMessage(event: string, data: unknown): string {
 
 function findPolicyViolation(
   steps: BatchStep[],
-  securityConfig: SecurityConfig,
+  compiledPolicy: CompiledUrlPolicy,
 ): { index: number; action: string; reason: string } | null {
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
     if (!step) continue;
-    const check = validateCommandPolicy(step.action, step.params ?? {}, securityConfig);
+    const check = validateCommandPolicyWithCompiled(step.action, step.params ?? {}, compiledPolicy);
     if (!check.allowed) {
       return { index: i, action: step.action, reason: check.reason };
     }
@@ -139,6 +144,7 @@ export function createApiApp(
 ): Hono {
   const app = new Hono();
   const resolvedDashboardDir = resolveDashboardDistDir(dashboardDir);
+  const compiledUrlPolicy = compileUrlPolicy(securityConfig);
 
   const rateLimiter = createRateLimitMiddleware(securityConfig);
   const csrfAndOrigin = createCsrfAndOriginMiddleware(securityConfig);
@@ -175,10 +181,20 @@ export function createApiApp(
         404,
       );
     }
-    return new Response(new Uint8Array(asset.content), {
+    if (c.req.header('if-none-match') === asset.etag) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ETag: asset.etag,
+          'Cache-Control': 'no-cache',
+        },
+      });
+    }
+    return new Response(asset.bytes, {
       status: 200,
       headers: {
         'Content-Type': asset.contentType,
+        ETag: asset.etag,
         'Cache-Control': 'no-cache',
       },
     });
@@ -199,7 +215,7 @@ export function createApiApp(
     }
 
     const { action, params = {}, sessionId } = parsed.data;
-    const policy = validateCommandPolicy(action, params, securityConfig);
+    const policy = validateCommandPolicyWithCompiled(action, params, compiledUrlPolicy);
     if (!policy.allowed) {
       logger.warn(`Policy rejected POST /command (${action}): ${policy.reason}`);
       return c.json({ error: policy.reason }, 403);
@@ -246,7 +262,7 @@ export function createApiApp(
     }
 
     const { steps, stopOnError = true, sessionId } = parsed.data;
-    const violation = findPolicyViolation(steps, securityConfig);
+    const violation = findPolicyViolation(steps, compiledUrlPolicy);
     if (violation) {
       logger.warn(
         `Policy rejected POST /api/v2/batch step #${violation.index} (${violation.action}): ${violation.reason}`,
@@ -357,7 +373,7 @@ export function createApiApp(
       return c.json({ error: 'Invalid workflow run options' }, 400);
     }
 
-    const violation = findPolicyViolation(workflow.steps, securityConfig);
+    const violation = findPolicyViolation(workflow.steps, compiledUrlPolicy);
     if (violation) {
       logger.warn(
         `Policy rejected workflow "${id}" step #${violation.index} (${violation.action}): ${violation.reason}`,
@@ -389,7 +405,6 @@ export function createApiApp(
   });
 
   app.get('/api/v2/events', (c) => {
-    const encoder = new TextEncoder();
     let unsubscribe: (() => void) | undefined;
     let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
     let closed = false;
@@ -407,13 +422,17 @@ export function createApiApp(
 
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        const safeEnqueue = (chunk: string) => {
+        const safeEnqueueBytes = (bytes: Uint8Array) => {
           if (closed) return;
           try {
-            controller.enqueue(encoder.encode(chunk));
+            controller.enqueue(bytes);
           } catch {
             cleanup();
           }
+        };
+
+        const safeEnqueue = (chunk: string) => {
+          safeEnqueueBytes(SSE_TEXT_ENCODER.encode(chunk));
         };
 
         const closeStream = () => {
@@ -439,7 +458,7 @@ export function createApiApp(
         }, closeStream);
 
         heartbeatTimer = setInterval(() => {
-          safeEnqueue(': heartbeat\n\n');
+          safeEnqueueBytes(SSE_HEARTBEAT_CHUNK);
         }, 15_000);
         heartbeatTimer.unref?.();
 

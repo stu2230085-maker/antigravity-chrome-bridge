@@ -414,4 +414,25 @@ describe('@antigravity-bridge/server integration', () => {
     const healthRes = await fetch(`http://127.0.0.1:${httpPort}/health`);
     expect(healthRes.status).toBe(200);
   });
+
+  it('serves cached /ui/ assets with ETag and responds 304 on If-None-Match', async () => {
+    const system = createBridgeSystem({
+      host: '127.0.0.1',
+      httpPort: 0,
+      wsPort: 0,
+      quiet: true,
+    });
+    systems.push(system);
+    const { httpPort } = await system.start();
+
+    const first = await fetch(`http://127.0.0.1:${httpPort}/ui/`);
+    expect(first.status).toBe(200);
+    const etag = first.headers.get('etag');
+    expect(etag).toBeTruthy();
+
+    const second = await fetch(`http://127.0.0.1:${httpPort}/ui/`, {
+      headers: { 'If-None-Match': etag as string },
+    });
+    expect(second.status).toBe(304);
+  });
 });

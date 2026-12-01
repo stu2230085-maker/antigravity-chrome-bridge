@@ -5,9 +5,53 @@ import { debuggerManager } from './debugger-manager.js';
 
 const MAX_LOG_ENTRIES = 200;
 
+class RingBuffer<T> {
+  private readonly items: (T | undefined)[];
+  private head = 0;
+  private count = 0;
+
+  constructor(private readonly capacity: number) {
+    this.items = new Array(capacity);
+  }
+
+  push(entry: T): T | undefined {
+    let evicted: T | undefined;
+    const writeIndex = (this.head + this.count) % this.capacity;
+    if (this.count < this.capacity) {
+      this.count++;
+    } else {
+      evicted = this.items[this.head];
+      this.head = (this.head + 1) % this.capacity;
+    }
+    this.items[writeIndex] = entry;
+    return evicted;
+  }
+
+  toFilteredTail(limit: number, predicate?: (entry: T) => boolean): T[] {
+    if (this.count === 0 || limit <= 0) return [];
+    const matched: T[] = [];
+    for (let i = 0; i < this.count; i++) {
+      const idx = (this.head + this.count - 1 - i) % this.capacity;
+      const item = this.items[idx] as T;
+      if (!predicate || predicate(item)) {
+        matched.push(item);
+        if (matched.length >= limit) break;
+      }
+    }
+    matched.reverse();
+    return matched;
+  }
+
+  clear(): void {
+    this.items.fill(undefined);
+    this.head = 0;
+    this.count = 0;
+  }
+}
+
 interface TabTelemetryBuffer {
-  consoleLogs: ConsoleLogEntry[];
-  networkLogs: NetworkLogEntry[];
+  consoleLogs: RingBuffer<ConsoleLogEntry>;
+  networkLogs: RingBuffer<NetworkLogEntry>;
   networkByRequestId: Map<string, NetworkLogEntry>;
 }
 
@@ -18,8 +62,8 @@ function getOrCreateBuffer(tabId: number): TabTelemetryBuffer {
   let buf = tabBuffers.get(tabId);
   if (!buf) {
     buf = {
-      consoleLogs: [],
-      networkLogs: [],
+      consoleLogs: new RingBuffer<ConsoleLogEntry>(MAX_LOG_ENTRIES),
+      networkLogs: new RingBuffer<NetworkLogEntry>(MAX_LOG_ENTRIES),
       networkByRequestId: new Map(),
     };
     tabBuffers.set(tabId, buf);
@@ -27,11 +71,15 @@ function getOrCreateBuffer(tabId: number): TabTelemetryBuffer {
   return buf;
 }
 
-function pushBounded<T>(arr: T[], entry: T): void {
-  if (arr.length >= MAX_LOG_ENTRIES) {
-    arr.shift();
+function pushNetworkEntry(buf: TabTelemetryBuffer, entry: NetworkLogEntry): void {
+  const evicted = buf.networkLogs.push(entry);
+  if (evicted) {
+    const current = buf.networkByRequestId.get(evicted.requestId);
+    if (current === evicted) {
+      buf.networkByRequestId.delete(evicted.requestId);
+    }
   }
-  arr.push(entry);
+  buf.networkByRequestId.set(entry.requestId, entry);
 }
 
 function mapConsoleType(type: unknown): ConsoleLogEntry['level'] {
@@ -67,7 +115,7 @@ export function handleDebuggerEvent(
       | undefined;
     const topFrame = stackTrace?.callFrames?.[0];
 
-    pushBounded(buf.consoleLogs, {
+    buf.consoleLogs.push({
       level: mapConsoleType(params.type),
       text,
       timestamp: typeof params.timestamp === 'number' ? params.timestamp : Date.now(),
@@ -85,7 +133,7 @@ export function handleDebuggerEvent(
       exception?: { description?: string };
     };
     const text = details.exception?.description || details.text || 'Uncaught exception';
-    pushBounded(buf.consoleLogs, {
+    buf.consoleLogs.push({
       level: 'error',
       text,
       timestamp: typeof params.timestamp === 'number' ? params.timestamp : Date.now(),
@@ -107,14 +155,7 @@ export function handleDebuggerEvent(
       type: typeof params.type === 'string' ? params.type : undefined,
       timestamp: typeof params.wallTime === 'number' ? params.wallTime * 1000 : Date.now(),
     };
-    if (buf.networkLogs.length >= MAX_LOG_ENTRIES) {
-      const removed = buf.networkLogs.shift();
-      if (removed) {
-        buf.networkByRequestId.delete(removed.requestId);
-      }
-    }
-    buf.networkLogs.push(entry);
-    buf.networkByRequestId.set(requestId, entry);
+    pushNetworkEntry(buf, entry);
     return;
   }
 
@@ -145,8 +186,7 @@ export function handleDebuggerEvent(
         failed: typeof response.status === 'number' && response.status >= 400 ? true : undefined,
         timestamp: Date.now(),
       };
-      pushBounded(buf.networkLogs, entry);
-      buf.networkByRequestId.set(requestId, entry);
+      pushNetworkEntry(buf, entry);
     }
     return;
   }
@@ -168,8 +208,7 @@ export function handleDebuggerEvent(
         errorText,
         timestamp: Date.now(),
       };
-      pushBounded(buf.networkLogs, entry);
-      buf.networkByRequestId.set(requestId, entry);
+      pushNetworkEntry(buf, entry);
     }
   }
 }
@@ -215,14 +254,13 @@ export async function cmdGetConsoleLogs(params: Record<string, unknown>): Promis
   const clear = Boolean(params.clear);
 
   const buf = getOrCreateBuffer(tab.id);
-  let logs = buf.consoleLogs;
-  if (level !== 'all') {
-    logs = logs.filter((entry) => entry.level === level);
-  }
-  const sliced = logs.slice(-limit);
+  const sliced = buf.consoleLogs.toFilteredTail(
+    limit,
+    level !== 'all' ? (entry) => entry.level === level : undefined,
+  );
 
   if (clear) {
-    buf.consoleLogs = [];
+    buf.consoleLogs.clear();
   }
 
   return {
@@ -248,19 +286,25 @@ export async function cmdGetNetworkLogs(params: Record<string, unknown>): Promis
   const clear = Boolean(params.clear);
 
   const buf = getOrCreateBuffer(tab.id);
-  let logs = buf.networkLogs;
-  if (urlPattern) {
-    logs = logs.filter((entry) => entry.url.includes(urlPattern));
-  }
-  if (errorsOnly) {
-    logs = logs.filter(
-      (entry) => entry.failed === true || (entry.status !== undefined && entry.status >= 400),
-    );
-  }
-  const sliced = logs.slice(-limit);
+  const hasFilter = Boolean(urlPattern) || errorsOnly;
+  const sliced = buf.networkLogs.toFilteredTail(
+    limit,
+    hasFilter
+      ? (entry) => {
+          if (urlPattern && !entry.url.includes(urlPattern)) return false;
+          if (
+            errorsOnly &&
+            !(entry.failed === true || (entry.status !== undefined && entry.status >= 400))
+          ) {
+            return false;
+          }
+          return true;
+        }
+      : undefined,
+  );
 
   if (clear) {
-    buf.networkLogs = [];
+    buf.networkLogs.clear();
     buf.networkByRequestId.clear();
   }
 

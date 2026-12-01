@@ -217,22 +217,83 @@ export async function cmdDragAndDrop(params: Record<string, unknown>): Promise<C
   const sourceSelector = resolveSelector(params, 'sourceSelector', 'sourceRef');
   const targetSelector = resolveSelector(params, 'targetSelector', 'targetRef');
 
-  if (sourceSelector && (sourceX === undefined || sourceY === undefined)) {
-    const bounds = await getElementBounds(tab.id, sourceSelector);
-    if (!bounds.found || bounds.x === undefined || bounds.y === undefined) {
-      return { success: false, error: bounds.error || `Source not found: ${sourceSelector}` };
+  if (
+    sourceSelector &&
+    targetSelector &&
+    (sourceX === undefined || sourceY === undefined) &&
+    (targetX === undefined || targetY === undefined)
+  ) {
+    const pairResults = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (
+        srcSel: string,
+        tgtSel: string,
+      ): { source: RectCenterResult; target: RectCenterResult } => {
+        const queryDeep = (root: Document | ShadowRoot, selectorStr: string): Element | null => {
+          const direct = root.querySelector(selectorStr);
+          if (direct) return direct;
+          const hosts = root.querySelectorAll('*');
+          for (const host of hosts) {
+            if (host.shadowRoot) {
+              const found = queryDeep(host.shadowRoot, selectorStr);
+              if (found) return found;
+            }
+          }
+          return null;
+        };
+        const measure = (sel: string): RectCenterResult => {
+          const el = queryDeep(document, sel) as HTMLElement | null;
+          if (!el) return { found: false, error: `Element not found: ${sel}` };
+          el.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+          const r = el.getBoundingClientRect();
+          return {
+            found: true,
+            x: r.left + r.width / 2,
+            y: r.top + r.height / 2,
+            tagName: el.tagName,
+          };
+        };
+        return { source: measure(srcSel), target: measure(tgtSel) };
+      },
+      args: [sourceSelector, targetSelector],
+    });
+    const pair = pairResults[0]?.result as
+      | { source: RectCenterResult; target: RectCenterResult }
+      | undefined;
+    if (!pair?.source?.found || pair.source.x === undefined || pair.source.y === undefined) {
+      return {
+        success: false,
+        error: pair?.source?.error || `Source not found: ${sourceSelector}`,
+      };
     }
-    sourceX = bounds.x;
-    sourceY = bounds.y;
-  }
+    if (!pair.target?.found || pair.target.x === undefined || pair.target.y === undefined) {
+      return {
+        success: false,
+        error: pair.target?.error || `Target not found: ${targetSelector}`,
+      };
+    }
+    sourceX = pair.source.x;
+    sourceY = pair.source.y;
+    targetX = pair.target.x;
+    targetY = pair.target.y;
+  } else {
+    if (sourceSelector && (sourceX === undefined || sourceY === undefined)) {
+      const bounds = await getElementBounds(tab.id, sourceSelector);
+      if (!bounds.found || bounds.x === undefined || bounds.y === undefined) {
+        return { success: false, error: bounds.error || `Source not found: ${sourceSelector}` };
+      }
+      sourceX = bounds.x;
+      sourceY = bounds.y;
+    }
 
-  if (targetSelector && (targetX === undefined || targetY === undefined)) {
-    const bounds = await getElementBounds(tab.id, targetSelector);
-    if (!bounds.found || bounds.x === undefined || bounds.y === undefined) {
-      return { success: false, error: bounds.error || `Target not found: ${targetSelector}` };
+    if (targetSelector && (targetX === undefined || targetY === undefined)) {
+      const bounds = await getElementBounds(tab.id, targetSelector);
+      if (!bounds.found || bounds.x === undefined || bounds.y === undefined) {
+        return { success: false, error: bounds.error || `Target not found: ${targetSelector}` };
+      }
+      targetX = bounds.x;
+      targetY = bounds.y;
     }
-    targetX = bounds.x;
-    targetY = bounds.y;
   }
 
   if (
@@ -301,7 +362,7 @@ export async function cmdUploadFile(params: Record<string, unknown>): Promise<Co
   if (tab.id === undefined) return { success: false, error: 'Resolved tab has no ID' };
 
   const doc = await sendCdpCommand<{ root?: { nodeId?: number } }>(tab.id, 'DOM.getDocument', {
-    depth: -1,
+    depth: 0,
   });
   const rootNodeId = doc.root?.nodeId;
   if (!rootNodeId) {

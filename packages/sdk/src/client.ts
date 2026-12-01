@@ -143,6 +143,8 @@ export class AntigravityBridgeClient {
   private readonly timeoutMs: number;
   private readonly retries: number;
   private readonly fetchImpl: typeof globalThis.fetch;
+  private readonly getHeaders: Record<string, string>;
+  private readonly jsonHeaders: Record<string, string>;
 
   constructor(options: AntigravityBridgeClientOptions = {}) {
     const trimmedUrl = options.baseUrl?.trim();
@@ -162,6 +164,10 @@ export class AntigravityBridgeClient {
         ? Math.floor(options.retries)
         : 0;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
+    this.getHeaders = this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {};
+    this.jsonHeaders = this.authToken
+      ? { 'Content-Type': 'application/json', Authorization: `Bearer ${this.authToken}` }
+      : { 'Content-Type': 'application/json' };
   }
 
   private async requestJson<T>(
@@ -169,24 +175,20 @@ export class AntigravityBridgeClient {
     init: { method: 'GET' | 'POST' | 'DELETE'; body?: unknown } = { method: 'GET' },
   ): Promise<T> {
     let lastError: unknown;
+    const url = `${this.baseUrl}${path}`;
+    const hasBody = init.body !== undefined;
+    const headers = hasBody ? this.jsonHeaders : this.getHeaders;
+    const serializedBody = hasBody ? JSON.stringify(init.body) : undefined;
 
     for (let attempt = 0; attempt <= this.retries; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
       try {
-        const headers: Record<string, string> = {};
-        if (init.body !== undefined) {
-          headers['Content-Type'] = 'application/json';
-        }
-        if (this.authToken) {
-          headers.Authorization = `Bearer ${this.authToken}`;
-        }
-
-        const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+        const response = await this.fetchImpl(url, {
           method: init.method,
           headers,
-          body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+          body: serializedBody,
           signal: controller.signal,
         });
 

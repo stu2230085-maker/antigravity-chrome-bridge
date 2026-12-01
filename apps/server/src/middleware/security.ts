@@ -34,6 +34,16 @@ const SIMPLE_CSRF_MEDIA_TYPES = new Set([
   'multipart/form-data',
 ]);
 
+const CHROME_EXTENSION_ORIGIN_RE = /^chrome-extension:\/\/[a-z0-9_-]+$/;
+const BEARER_HEADER_RE = /^Bearer\s+(.+)$/i;
+
+export function tokensMatchBuffer(expectedBuf: Buffer, actual: string | undefined | null): boolean {
+  if (!actual) return false;
+  if (Buffer.byteLength(actual, 'utf8') !== expectedBuf.length) return false;
+  const actualBuf = Buffer.from(actual, 'utf8');
+  return timingSafeEqual(expectedBuf, actualBuf);
+}
+
 export function tokensMatch(expected: string, actual: string | undefined | null): boolean {
   if (!actual) return false;
   const a = Buffer.from(expected, 'utf8');
@@ -44,26 +54,53 @@ export function tokensMatch(expected: string, actual: string | undefined | null)
 
 function extractBearerToken(headerValue: string | undefined): string | undefined {
   if (!headerValue) return undefined;
-  const match = /^Bearer\s+(.+)$/i.exec(headerValue.trim());
+  const match = BEARER_HEADER_RE.exec(headerValue.trim());
   return match?.[1]?.trim() || undefined;
 }
 
-export function isAllowedOrigin(origin: string, allowedOrigins?: string[]): boolean {
+export function compileAllowedOrigins(allowedOrigins?: string[]): ReadonlySet<string> | undefined {
+  if (!allowedOrigins || allowedOrigins.length === 0) {
+    return undefined;
+  }
+  const set = new Set<string>();
+  for (const allowed of allowedOrigins) {
+    const normalizedAllowed = allowed.trim().replace(/\/+$/, '').toLowerCase();
+    if (normalizedAllowed && normalizedAllowed !== 'null') {
+      set.add(normalizedAllowed);
+    }
+  }
+  return set.size > 0 ? set : undefined;
+}
+
+export function isAllowedOrigin(
+  origin: string,
+  allowedOrigins?: string[] | ReadonlySet<string>,
+): boolean {
   const normalized = origin.trim().toLowerCase();
   if (!normalized || normalized === 'null') {
     return false;
   }
 
-  if (allowedOrigins && allowedOrigins.length > 0) {
-    for (const allowed of allowedOrigins) {
-      const normalizedAllowed = allowed.trim().replace(/\/+$/, '').toLowerCase();
-      if (normalizedAllowed && normalizedAllowed !== 'null' && normalized === normalizedAllowed) {
-        return true;
+  if (allowedOrigins) {
+    if (Array.isArray(allowedOrigins)) {
+      if (allowedOrigins.length > 0) {
+        for (const allowed of allowedOrigins) {
+          const normalizedAllowed = allowed.trim().replace(/\/+$/, '').toLowerCase();
+          if (
+            normalizedAllowed &&
+            normalizedAllowed !== 'null' &&
+            normalized === normalizedAllowed
+          ) {
+            return true;
+          }
+        }
       }
+    } else if (allowedOrigins.has(normalized)) {
+      return true;
     }
   }
 
-  if (/^chrome-extension:\/\/[a-z0-9_-]+$/.test(normalized)) {
+  if (CHROME_EXTENSION_ORIGIN_RE.test(normalized)) {
     return true;
   }
 
@@ -93,16 +130,21 @@ export function isAllowedOrigin(origin: string, allowedOrigins?: string[]): bool
 }
 
 export function createCsrfAndOriginMiddleware(config: SecurityConfig = {}): MiddlewareHandler {
+  const compiledAllowedOrigins = compileAllowedOrigins(config.allowedOrigins);
+
   return async (c, next) => {
     const origin = c.req.header('origin');
-    if (origin !== undefined && !isAllowedOrigin(origin, config.allowedOrigins)) {
+    if (origin !== undefined && !isAllowedOrigin(origin, compiledAllowedOrigins)) {
       return c.json({ error: `Forbidden origin: ${origin}` }, 403);
     }
 
-    if (c.req.method.toUpperCase() === 'POST') {
+    if (c.req.method === 'POST' || c.req.method.toUpperCase() === 'POST') {
       const contentType = c.req.header('content-type');
       if (contentType !== undefined) {
-        const mediaType = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+        const semiIdx = contentType.indexOf(';');
+        const mediaType = (semiIdx === -1 ? contentType : contentType.slice(0, semiIdx))
+          .trim()
+          .toLowerCase();
         if (SIMPLE_CSRF_MEDIA_TYPES.has(mediaType)) {
           return c.json({ error: 'Unsupported Media Type: application/json is required' }, 415);
         }
@@ -114,18 +156,21 @@ export function createCsrfAndOriginMiddleware(config: SecurityConfig = {}): Midd
 }
 
 export function createAuthMiddleware(config: Pick<ServerConfig, 'authToken'>): MiddlewareHandler {
-  return async (c, next) => {
-    const configuredToken = config.authToken?.trim();
-    if (!configuredToken) {
+  const configuredToken = config.authToken?.trim();
+  if (!configuredToken) {
+    return async (_c, next) => {
       await next();
-      return;
-    }
+    };
+  }
 
+  const expectedTokenBuf = Buffer.from(configuredToken, 'utf8');
+
+  return async (c, next) => {
     const bearer = extractBearerToken(c.req.header('authorization'));
     const queryToken = c.req.path === '/api/v2/events' ? c.req.query('token')?.trim() : undefined;
     const provided = bearer ?? queryToken;
 
-    if (!tokensMatch(configuredToken, provided)) {
+    if (!tokensMatchBuffer(expectedTokenBuf, provided)) {
       c.header('WWW-Authenticate', 'Bearer');
       return c.json({ error: 'Unauthorized: invalid or missing Bearer token' }, 401);
     }
@@ -134,9 +179,14 @@ export function createAuthMiddleware(config: Pick<ServerConfig, 'authToken'>): M
   };
 }
 
+function normalizeHostname(hostname: string): string {
+  const lower = hostname.trim().toLowerCase();
+  return lower.endsWith('.') ? lower.replace(/\.+$/, '') : lower;
+}
+
 export function matchesDomainPattern(hostname: string, pattern: string): boolean {
-  const host = hostname.trim().toLowerCase();
-  const normalizedPattern = pattern.trim().toLowerCase();
+  const host = normalizeHostname(hostname);
+  const normalizedPattern = normalizeHostname(pattern);
   if (!normalizedPattern) return false;
 
   if (normalizedPattern.startsWith('*.')) {
@@ -146,6 +196,124 @@ export function matchesDomainPattern(hostname: string, pattern: string): boolean
   }
 
   return host === normalizedPattern;
+}
+
+interface CompiledDomainRule {
+  exact: Map<string, string>;
+  suffixes: Array<{ suffix: string; dotSuffix: string; pattern: string }>;
+  hasRules: boolean;
+}
+
+export interface CompiledUrlPolicy {
+  allowFileUrls: boolean;
+  blocked: CompiledDomainRule;
+  allowed: CompiledDomainRule;
+}
+
+function compileDomainRule(patterns?: string[]): CompiledDomainRule {
+  const exact = new Map<string, string>();
+  const suffixes: Array<{ suffix: string; dotSuffix: string; pattern: string }> = [];
+
+  if (patterns) {
+    for (const pattern of patterns) {
+      const normalized = normalizeHostname(pattern);
+      if (!normalized) continue;
+      if (normalized.startsWith('*.')) {
+        const suffix = normalized.slice(2);
+        if (suffix) {
+          suffixes.push({ suffix, dotSuffix: `.${suffix}`, pattern });
+        }
+      } else {
+        exact.set(normalized, pattern);
+      }
+    }
+  }
+
+  return {
+    exact,
+    suffixes,
+    hasRules: exact.size > 0 || suffixes.length > 0,
+  };
+}
+
+function matchCompiledDomain(hostname: string, rule: CompiledDomainRule): string | undefined {
+  const exactMatch = rule.exact.get(hostname);
+  if (exactMatch !== undefined) {
+    return exactMatch;
+  }
+  for (let i = 0; i < rule.suffixes.length; i++) {
+    const entry = rule.suffixes[i];
+    if (entry && (hostname === entry.suffix || hostname.endsWith(entry.dotSuffix))) {
+      return entry.pattern;
+    }
+  }
+  return undefined;
+}
+
+export function compileUrlPolicy(
+  config: Pick<ServerConfig, 'allowedDomains' | 'blockedDomains' | 'allowFileUrls'> = {},
+): CompiledUrlPolicy {
+  return {
+    allowFileUrls: Boolean(config.allowFileUrls),
+    blocked: compileDomainRule(config.blockedDomains),
+    allowed: compileDomainRule(config.allowedDomains),
+  };
+}
+
+export function validateUrlPolicyWithCompiled(
+  rawUrl: string,
+  compiled: CompiledUrlPolicy,
+): PolicyCheckResult {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { allowed: false, reason: 'URL cannot be empty' };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { allowed: false, reason: `Invalid URL "${trimmed}"` };
+  }
+
+  const protocol = parsed.protocol.toLowerCase();
+
+  if (BLOCKED_SCHEMES.has(protocol)) {
+    return { allowed: false, reason: `Blocked URL scheme "${protocol}"` };
+  }
+
+  if (protocol === 'file:' && !compiled.allowFileUrls) {
+    return { allowed: false, reason: 'Blocked URL scheme "file:" (AGB_ALLOW_FILE_URLS is false)' };
+  }
+
+  if (
+    (protocol === 'http:' || protocol === 'https:') &&
+    (compiled.blocked.hasRules || compiled.allowed.hasRules)
+  ) {
+    const hostname = normalizeHostname(parsed.hostname);
+
+    if (compiled.blocked.hasRules) {
+      const blockedPattern = matchCompiledDomain(hostname, compiled.blocked);
+      if (blockedPattern !== undefined) {
+        return {
+          allowed: false,
+          reason: `Domain "${hostname}" is blocked by policy (${blockedPattern})`,
+        };
+      }
+    }
+
+    if (compiled.allowed.hasRules) {
+      const allowedPattern = matchCompiledDomain(hostname, compiled.allowed);
+      if (allowedPattern === undefined) {
+        return {
+          allowed: false,
+          reason: `Domain "${hostname}" is not in allowedDomains`,
+        };
+      }
+    }
+  }
+
+  return { allowed: true };
 }
 
 export function validateUrlPolicy(
@@ -175,7 +343,7 @@ export function validateUrlPolicy(
   }
 
   if (protocol === 'http:' || protocol === 'https:') {
-    const hostname = parsed.hostname.toLowerCase();
+    const hostname = normalizeHostname(parsed.hostname);
 
     if (config.blockedDomains && config.blockedDomains.length > 0) {
       for (const pattern of config.blockedDomains) {
@@ -204,6 +372,27 @@ export function validateUrlPolicy(
   return { allowed: true };
 }
 
+export function validateCommandPolicyWithCompiled(
+  action: string,
+  params: Record<string, unknown> = {},
+  compiled: CompiledUrlPolicy,
+): PolicyCheckResult {
+  if (action !== 'navigate' && action !== 'new_tab') {
+    return { allowed: true };
+  }
+
+  const rawUrl = params.url;
+  if (action === 'new_tab' && (rawUrl === undefined || rawUrl === '')) {
+    return { allowed: true };
+  }
+
+  if (typeof rawUrl !== 'string') {
+    return { allowed: true };
+  }
+
+  return validateUrlPolicyWithCompiled(rawUrl, compiled);
+}
+
 export function validateCommandPolicy(
   action: string,
   params: Record<string, unknown> = {},
@@ -229,7 +418,8 @@ export function getClientIp(c: Context, trustProxy = false): string {
   if (trustProxy === true) {
     const xff = c.req.header('x-forwarded-for');
     if (xff) {
-      const first = xff.split(',')[0]?.trim();
+      const commaIdx = xff.indexOf(',');
+      const first = (commaIdx === -1 ? xff : xff.slice(0, commaIdx)).trim();
       if (first) return first;
     }
 
@@ -251,17 +441,20 @@ export function createRateLimitMiddleware(
   config: Pick<ServerConfig, 'rateLimitPerMin' | 'trustProxy'>,
   windowMs = 60_000,
 ): MiddlewareHandler {
+  const limit = config.rateLimitPerMin;
+  if (!limit || limit <= 0) {
+    return async (_c, next) => {
+      await next();
+    };
+  }
+
+  const trustProxy = config.trustProxy === true;
+  const limitHeader = String(limit);
   const buckets = new Map<string, RateBucket>();
 
   return async (c, next) => {
-    const limit = config.rateLimitPerMin;
-    if (!limit || limit <= 0) {
-      await next();
-      return;
-    }
-
     const now = Date.now();
-    const ip = getClientIp(c, config.trustProxy === true);
+    const ip = getClientIp(c, trustProxy);
 
     // Prevent unbounded growth on long-lived servers
     if (buckets.size > 10_000) {
@@ -281,13 +474,13 @@ export function createRateLimitMiddleware(
     if (bucket.count >= limit) {
       const retryAfterSec = Math.max(1, Math.ceil((bucket.windowStart + windowMs - now) / 1000));
       c.header('Retry-After', String(retryAfterSec));
-      c.header('X-RateLimit-Limit', String(limit));
+      c.header('X-RateLimit-Limit', limitHeader);
       c.header('X-RateLimit-Remaining', '0');
       return c.json({ error: 'Too Many Requests: rate limit exceeded' }, 429);
     }
 
     bucket.count += 1;
-    c.header('X-RateLimit-Limit', String(limit));
+    c.header('X-RateLimit-Limit', limitHeader);
     c.header('X-RateLimit-Remaining', String(Math.max(0, limit - bucket.count)));
     await next();
   };

@@ -47,7 +47,7 @@ export async function cmdClick(params: Record<string, unknown>): Promise<Command
         const el = queryDeep(document, sel) as HTMLElement | null;
         if (!el) return { found: false, error: `Element not found: ${sel}` };
 
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: 'instant', block: 'center' });
 
         const origOutline = el.style.outline;
         el.style.outline = '3px solid #4285f4';
@@ -102,17 +102,15 @@ export async function cmdClickAt(params: Record<string, unknown>): Promise<Comma
       const el = document.elementFromPoint(clickX, clickY);
       if (!el) return { found: false, error: `No element at (${clickX}, ${clickY})` };
 
-      setTimeout(() => {
-        el.dispatchEvent(
-          new MouseEvent('mousedown', { bubbles: true, clientX: clickX, clientY: clickY }),
-        );
-        el.dispatchEvent(
-          new MouseEvent('mouseup', { bubbles: true, clientX: clickX, clientY: clickY }),
-        );
-        el.dispatchEvent(
-          new MouseEvent('click', { bubbles: true, clientX: clickX, clientY: clickY }),
-        );
-      }, 10);
+      el.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, clientX: clickX, clientY: clickY }),
+      );
+      el.dispatchEvent(
+        new MouseEvent('mouseup', { bubbles: true, clientX: clickX, clientY: clickY }),
+      );
+      el.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, clientX: clickX, clientY: clickY }),
+      );
 
       return {
         found: true,
@@ -174,7 +172,7 @@ export async function cmdType(params: Record<string, unknown>): Promise<CommandR
         if (!el) return { found: false, error: `Element not found: ${sel}` };
 
         el.focus();
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: 'instant', block: 'center' });
 
         const nextValue = shouldClear ? txt : `${el.value}${txt}`;
         const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
@@ -238,7 +236,7 @@ export async function cmdHover(params: Record<string, unknown>): Promise<Command
       const el = queryDeep(document, sel) as HTMLElement | null;
       if (!el) return { found: false, error: `Element not found: ${sel}` };
 
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.scrollIntoView({ behavior: 'instant', block: 'center' });
       el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
       el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
 
@@ -352,9 +350,9 @@ export async function cmdScroll(params: Record<string, unknown>): Promise<Comman
         };
         const scroll = scrollMap[dir.toLowerCase()];
         if (!scroll) return { success: false, error: `Invalid direction: ${dir}` };
-        target.scrollBy({ ...scroll, behavior: 'smooth' });
+        target.scrollBy({ ...scroll, behavior: 'instant' });
       } else {
-        target.scrollTo({ left: scrollX, top: scrollY, behavior: 'smooth' });
+        target.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
       }
 
       return {

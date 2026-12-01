@@ -1,7 +1,11 @@
 import { HelloMessageSchema } from '@antigravity-bridge/protocol';
 import type { WebSocket, WebSocketServer } from 'ws';
 import type { Logger } from '../logger.js';
-import { isAllowedOrigin, tokensMatch } from '../middleware/security.js';
+import {
+  compileAllowedOrigins,
+  isAllowedOrigin,
+  tokensMatchBuffer,
+} from '../middleware/security.js';
 import type { SessionManager } from '../services/session-manager.js';
 
 export interface WsHubAuthOptions {
@@ -17,12 +21,14 @@ export function attachWsHub(
   authOptions: WsHubAuthOptions = {},
 ): void {
   const expectedToken = authOptions.authToken?.trim() || undefined;
-  const requireToken = Boolean(authOptions.wsRequireToken && expectedToken);
+  const expectedTokenBuf = expectedToken ? Buffer.from(expectedToken, 'utf8') : undefined;
+  const requireToken = Boolean(authOptions.wsRequireToken && expectedTokenBuf);
+  const compiledAllowedOrigins = compileAllowedOrigins(authOptions.allowedOrigins);
 
   wss.on('connection', (ws: WebSocket, req) => {
     const clientIp = req.socket.remoteAddress;
     const origin = req.headers.origin;
-    if (origin !== undefined && !isAllowedOrigin(origin, authOptions.allowedOrigins)) {
+    if (origin !== undefined && !isAllowedOrigin(origin, compiledAllowedOrigins)) {
       logger.warn(
         `Rejected WebSocket connection from ${clientIp ?? 'unknown'}: forbidden origin "${origin}"`,
       );
@@ -30,20 +36,27 @@ export function attachWsHub(
       return;
     }
     let queryToken: string | undefined;
-    try {
-      const reqUrl = new URL(req.url || '/', 'http://localhost');
-      queryToken = reqUrl.searchParams.get('token')?.trim() || undefined;
-    } catch {
-      queryToken = undefined;
+    if (req.url?.includes('token=')) {
+      try {
+        const reqUrl = new URL(req.url, 'http://localhost');
+        queryToken = reqUrl.searchParams.get('token')?.trim() || undefined;
+      } catch {
+        queryToken = undefined;
+      }
     }
 
-    if (requireToken && expectedToken && queryToken && !tokensMatch(expectedToken, queryToken)) {
+    if (
+      requireToken &&
+      expectedTokenBuf &&
+      queryToken &&
+      !tokensMatchBuffer(expectedTokenBuf, queryToken)
+    ) {
       logger.warn(`Rejected WebSocket connection from ${clientIp ?? 'unknown'}: invalid token`);
       ws.close(4001, 'Unauthorized');
       return;
     }
 
-    let authenticated = !requireToken || Boolean(queryToken && expectedToken);
+    let authenticated = !requireToken || Boolean(queryToken && expectedTokenBuf);
     let initialSession = authenticated
       ? sessionManager.registerConnection(ws, clientIp)
       : undefined;
@@ -86,8 +99,8 @@ export function attachWsHub(
           return;
         }
 
-        if (!authenticated && requireToken && expectedToken) {
-          if (!tokensMatch(expectedToken, parsed.data.token)) {
+        if (!authenticated && requireToken && expectedTokenBuf) {
+          if (!tokensMatchBuffer(expectedTokenBuf, parsed.data.token)) {
             logger.warn(
               `Rejected WebSocket hello from ${clientIp ?? 'unknown'}: invalid or missing token`,
             );

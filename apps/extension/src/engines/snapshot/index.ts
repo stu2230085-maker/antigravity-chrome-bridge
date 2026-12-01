@@ -55,20 +55,6 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
         existingOverlay.remove();
       }
 
-      const clearPreviousRefs = (root: Document | ShadowRoot): void => {
-        const previousRefs = root.querySelectorAll('[data-agb-ref]');
-        for (const el of previousRefs) {
-          el.removeAttribute('data-agb-ref');
-        }
-        const hosts = root.querySelectorAll('*');
-        for (const host of hosts) {
-          if (host.shadowRoot) {
-            clearPreviousRefs(host.shadowRoot);
-          }
-        }
-      };
-      clearPreviousRefs(document);
-
       const interactiveSelectors = [
         'a[href]',
         'button',
@@ -86,30 +72,95 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
         : [...interactiveSelectors, ...semanticSelectors].join(', ');
 
       const rawElements: HTMLElement[] = [];
+      const staleRefElements: Element[] = [];
+      const labelMapByRoot = new Map<Document | ShadowRoot, Map<string, string>>();
+
+      const isCandidate = (node: Element): boolean => {
+        const tag = node.tagName;
+        if (
+          tag === 'BUTTON' ||
+          tag === 'INPUT' ||
+          tag === 'SELECT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SUMMARY'
+        ) {
+          return true;
+        }
+        if (tag === 'A' && node.hasAttribute('href')) {
+          return true;
+        }
+        if (
+          !onlyInteractive &&
+          tag.length === 2 &&
+          tag.charCodeAt(0) === 72 &&
+          tag.charCodeAt(1) >= 49 &&
+          tag.charCodeAt(1) <= 54
+        ) {
+          return true;
+        }
+        return (
+          node.hasAttribute('role') ||
+          node.getAttribute('contenteditable') === 'true' ||
+          node.hasAttribute('onclick')
+        );
+      };
+
+      const indexLabelsForRoot = (root: Document | ShadowRoot): Map<string, string> => {
+        let map = labelMapByRoot.get(root);
+        if (map) return map;
+        map = new Map<string, string>();
+        const labels = root.querySelectorAll<HTMLLabelElement>('label[for]');
+        for (let i = 0; i < labels.length; i++) {
+          const lbl = labels[i];
+          if (!lbl) continue;
+          const forId = lbl.getAttribute('for');
+          if (forId && !map.has(forId)) {
+            const text = (lbl.innerText || lbl.textContent || '').trim();
+            if (text) {
+              map.set(forId, text);
+            }
+          }
+        }
+        labelMapByRoot.set(root, map);
+        return map;
+      };
+
+      // Single-pass collection (and deferred stale-ref clearing to avoid mid-read DOM writes)
       const collectElements = (root: Document | ShadowRoot): void => {
         if (!withShadowDom) {
-          rawElements.push(...Array.from(root.querySelectorAll<HTMLElement>(query)));
+          const prevRefs = root.querySelectorAll('[data-agb-ref]');
+          for (let i = 0; i < prevRefs.length; i++) {
+            const el = prevRefs[i];
+            if (el) staleRefElements.push(el);
+          }
+          const matched = root.querySelectorAll<HTMLElement>(query);
+          for (let i = 0; i < matched.length; i++) {
+            const el = matched[i];
+            if (el) rawElements.push(el);
+          }
           return;
         }
-        const nodes = root.querySelectorAll('*');
-        for (const node of nodes) {
-          if (node.matches(query)) {
+
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode() as Element | null;
+        while (node) {
+          if (node.hasAttribute('data-agb-ref')) {
+            staleRefElements.push(node);
+          }
+          if (isCandidate(node)) {
             rawElements.push(node as HTMLElement);
           }
           if (node.shadowRoot) {
             collectElements(node.shadowRoot);
           }
+          node = walker.nextNode() as Element | null;
         }
       };
       collectElements(document);
 
-      const seen = new Set<HTMLElement>();
-      const collected: SnapshotElement[] = [];
-
-      const inferRole = (el: HTMLElement): string => {
+      const inferRole = (el: HTMLElement, tag: string): string => {
         const explicitRole = el.getAttribute('role');
         if (explicitRole) return explicitRole;
-        const tag = el.tagName.toLowerCase();
         if (tag === 'a') return 'link';
         if (tag === 'button') return 'button';
         if (tag === 'select') return 'combobox';
@@ -124,12 +175,12 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
           }
           return 'textbox';
         }
-        if (/^h[1-6]$/.test(tag)) return 'heading';
+        if (tag.length === 2 && tag[0] === 'h' && tag >= 'h1' && tag <= 'h6') return 'heading';
         if (el.isContentEditable) return 'textbox';
         return tag;
       };
 
-      const inferLabel = (el: HTMLElement): string => {
+      const inferLabel = (el: HTMLElement, normalizedText: string): string => {
         const ariaLabel = el.getAttribute('aria-label')?.trim();
         if (ariaLabel) return ariaLabel;
 
@@ -153,16 +204,14 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
         }
 
         if (el.id) {
-          const explicitLabel = scope.querySelector<HTMLLabelElement>(
-            `label[for="${CSS.escape(el.id)}"]`,
-          );
-          const text = explicitLabel?.innerText?.trim();
-          if (text) return text;
+          const labelMap = indexLabelsForRoot(scope);
+          const explicitText = labelMap.get(el.id);
+          if (explicitText) return explicitText;
         }
 
         const parentLabel = el.closest('label');
         if (parentLabel) {
-          const text = parentLabel.innerText?.trim();
+          const text = (parentLabel.innerText || parentLabel.textContent || '').trim();
           if (text) return text;
         }
 
@@ -175,53 +224,46 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
         const placeholder = (el as Partial<HTMLInputElement>).placeholder?.trim();
         if (placeholder) return placeholder;
 
-        return (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        return normalizedText.slice(0, 120);
       };
 
-      let overlayContainer: HTMLDivElement | null = null;
-      if (renderOverlay) {
-        overlayContainer = document.createElement('div');
-        overlayContainer.id = OVERLAY_ID;
-        overlayContainer.style.cssText =
-          'pointer-events: none; position: fixed; inset: 0; z-index: 2147483647;';
-      }
+      // Phase 1: Pure READ pass (no DOM mutations — zero forced synchronous reflows)
+      const seen = new Set<HTMLElement>();
+      const collected: SnapshotElement[] = [];
+      const refTargets: Array<{ el: HTMLElement; ref: string; left: number; top: number }> = [];
 
       let refCounter = 0;
-      for (const el of rawElements) {
-        if (seen.has(el)) continue;
+      for (let i = 0; i < rawElements.length; i++) {
+        const el = rawElements[i];
+        if (!el || seen.has(el)) continue;
         seen.add(el);
         if (collected.length >= limit) break;
 
         const rect = el.getBoundingClientRect();
-        const style = window.getComputedStyle(el);
-        const visible =
-          rect.width > 0 &&
-          rect.height > 0 &&
-          style.visibility !== 'hidden' &&
-          style.display !== 'none' &&
-          style.opacity !== '0';
+        if (rect.width <= 0 || rect.height <= 0) continue;
 
-        if (!visible) continue;
+        const style = window.getComputedStyle(el);
+        if (style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') {
+          continue;
+        }
 
         refCounter += 1;
         const ref = `@e${refCounter}`;
-        el.setAttribute('data-agb-ref', ref);
+        refTargets.push({ el, ref, left: rect.left, top: rect.top });
 
         const tagName = el.tagName.toLowerCase();
         const inputEl = el as Partial<HTMLInputElement & HTMLAnchorElement>;
-        const text = (el.innerText || el.textContent || '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 200);
-        const label = inferLabel(el);
+        const rawText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        const text = rawText.slice(0, 200);
+        const label = inferLabel(el, rawText);
 
         const item: SnapshotElement = {
           ref,
-          role: inferRole(el),
+          role: inferRole(el, tagName),
           tagName,
           label,
           text,
-          visible,
+          visible: true,
           rect: {
             x: Math.round(rect.x),
             y: Math.round(rect.y),
@@ -250,35 +292,48 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
         }
 
         collected.push(item);
+      }
 
-        if (overlayContainer) {
-          const badge = document.createElement('div');
-          badge.textContent = ref;
-          badge.style.cssText = [
-            'position: fixed',
-            `left: ${Math.max(0, Math.round(rect.left))}px`,
-            `top: ${Math.max(0, Math.round(rect.top))}px`,
-            'background: #1a73e8',
-            'color: #ffffff',
-            'font: bold 11px/1.2 monospace',
-            'padding: 1px 4px',
-            'border-radius: 3px',
-            'box-shadow: 0 1px 3px rgba(0,0,0,0.4)',
-            'z-index: 2147483647',
-          ].join('; ');
-          overlayContainer.appendChild(badge);
+      // Phase 2: Pure WRITE pass (batch remove stale refs, assign new refs, build overlay)
+      const assignedElements = new Set<Element>();
+      for (let i = 0; i < refTargets.length; i++) {
+        const entry = refTargets[i];
+        if (!entry) continue;
+        assignedElements.add(entry.el);
+        entry.el.setAttribute('data-agb-ref', entry.ref);
+      }
+      for (let i = 0; i < staleRefElements.length; i++) {
+        const staleEl = staleRefElements[i];
+        if (staleEl && !assignedElements.has(staleEl)) {
+          staleEl.removeAttribute('data-agb-ref');
         }
       }
 
-      if (overlayContainer) {
+      let overlayRendered = false;
+      if (renderOverlay) {
+        const overlayContainer = document.createElement('div');
+        overlayContainer.id = OVERLAY_ID;
+        overlayContainer.style.cssText =
+          'pointer-events: none; position: fixed; inset: 0; z-index: 2147483647;';
+        const fragment = document.createDocumentFragment();
+        for (let i = 0; i < refTargets.length; i++) {
+          const entry = refTargets[i];
+          if (!entry) continue;
+          const badge = document.createElement('div');
+          badge.textContent = entry.ref;
+          badge.style.cssText = `position:fixed;left:${Math.max(0, Math.round(entry.left))}px;top:${Math.max(0, Math.round(entry.top))}px;background:#1a73e8;color:#ffffff;font:bold 11px/1.2 monospace;padding:1px 4px;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,0.4);z-index:2147483647`;
+          fragment.appendChild(badge);
+        }
+        overlayContainer.appendChild(fragment);
         (document.body || document.documentElement).appendChild(overlayContainer);
+        overlayRendered = true;
       }
 
       return {
         url: location.href,
         title: document.title,
         elements: collected,
-        overlayRendered: Boolean(overlayContainer),
+        overlayRendered,
       };
     },
     args: [interactiveOnly, markOverlay, maxElements, includeShadowDom],
