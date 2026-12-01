@@ -594,8 +594,9 @@ describe('@antigravity-bridge/server security middleware', () => {
       wss.once('listening', () => resolve());
       wss.once('error', reject);
     });
-    const sessionManager = new SessionManager(new TraceStore());
-    attachWsHub(wss, sessionManager, createLogger(true), {
+    const logger = createLogger(true);
+    const sessionManager = new SessionManager(30_000, new TraceStore(), logger);
+    attachWsHub(wss, sessionManager, logger, {
       authToken: 'ws-timeout-secret',
       wsRequireToken: true,
       authTimeoutMs: 60,
