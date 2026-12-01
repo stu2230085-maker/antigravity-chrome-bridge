@@ -64,13 +64,19 @@ export function formatSnapshotElement(el: SnapshotElement): string {
 
 function decodeBase64DataUrl(dataUrl: string): Uint8Array {
   const commaIdx = dataUrl.indexOf(',');
-  const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  const base64 = (commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl).trim();
+  if (!base64) {
+    throw new Error('Empty screenshot data URL');
+  }
   return Uint8Array.from(Buffer.from(base64, 'base64'));
 }
 
 function parseBatchFileContent(raw: string): { steps: BatchStep[]; stopOnError?: boolean } {
   const parsed = JSON.parse(raw) as unknown;
   if (Array.isArray(parsed)) {
+    if (parsed.length === 0) {
+      throw new Error('Batch file must contain at least one step');
+    }
     return { steps: parsed as BatchStep[] };
   }
   if (
@@ -79,9 +85,23 @@ function parseBatchFileContent(raw: string): { steps: BatchStep[]; stopOnError?:
     Array.isArray((parsed as { steps?: unknown }).steps)
   ) {
     const obj = parsed as { steps: BatchStep[]; stopOnError?: boolean };
+    if (obj.steps.length === 0) {
+      throw new Error('Batch file "steps" array must not be empty');
+    }
     return { steps: obj.steps, stopOnError: obj.stopOnError };
   }
   throw new Error('Batch file must contain a JSON array of steps or an object with "steps"');
+}
+
+function parsePositiveIntFlag(raw: string | undefined, flagName: string): number | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new Error(`Invalid --${flagName} value "${raw}": expected a positive integer`);
+  }
+  return n;
 }
 
 export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): Promise<number> {
@@ -156,9 +176,10 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
   const args = positionals.slice(1);
 
   const client = new AntigravityBridgeClient({
-    baseUrl: values.url ?? io.env.AGB_URL ?? `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`,
-    sessionId: values.session ?? io.env.AGB_SESSION,
-    authToken: values.token ?? io.env.AGB_TOKEN,
+    baseUrl:
+      values.url?.trim() || io.env.AGB_URL?.trim() || `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`,
+    sessionId: values.session?.trim() || io.env.AGB_SESSION?.trim() || undefined,
+    authToken: values.token?.trim() || io.env.AGB_TOKEN?.trim() || undefined,
     fetch: io.fetch,
   });
 
@@ -199,8 +220,8 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
       }
 
       case 'traces': {
-        const limit = values.limit ? Number(values.limit) : undefined;
-        const res = await client.traces(Number.isFinite(limit) ? limit : undefined);
+        const limit = parsePositiveIntFlag(values.limit, 'limit');
+        const res = await client.traces(limit);
         if (values.json) {
           emitJson(res);
         } else if (res.traces.length === 0) {
@@ -311,15 +332,7 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
           io.stderr('Usage: agb wait <selector> [--timeout <ms>]');
           return 1;
         }
-        let timeoutMs: number | undefined;
-        if (values.timeout !== undefined) {
-          const parsedTimeout = Number(values.timeout);
-          if (!Number.isInteger(parsedTimeout) || parsedTimeout <= 0) {
-            io.stderr('Error: --timeout must be a positive integer (milliseconds)');
-            return 1;
-          }
-          timeoutMs = parsedTimeout;
-        }
+        const timeoutMs = parsePositiveIntFlag(values.timeout, 'timeout');
         const res = await client.waitFor(selector, timeoutMs);
         if (values.json) {
           emitJson(res);
@@ -408,8 +421,7 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
       }
 
       case 'logs': {
-        const limit = values.limit ? Number(values.limit) : undefined;
-        const parsedLimit = Number.isFinite(limit) ? limit : undefined;
+        const parsedLimit = parsePositiveIntFlag(values.limit, 'limit');
 
         if (values.network) {
           const res = await client.networkLogs({

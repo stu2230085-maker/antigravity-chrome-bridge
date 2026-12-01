@@ -490,8 +490,12 @@ export function createApiApp(
 
   app.get('/api/v2/traces', (c) => {
     const limitParam = c.req.query('limit');
-    const limit = limitParam ? Number(limitParam) : undefined;
-    const traces = traceStore.list(Number.isFinite(limit) ? limit : undefined);
+    const rawLimit = limitParam ? Number(limitParam) : undefined;
+    const limit =
+      rawLimit !== undefined && Number.isFinite(rawLimit) && rawLimit > 0
+        ? Math.min(Math.floor(rawLimit), 1000)
+        : undefined;
+    const traces = traceStore.list(limit);
     return c.json({
       traces,
       count: traces.length,

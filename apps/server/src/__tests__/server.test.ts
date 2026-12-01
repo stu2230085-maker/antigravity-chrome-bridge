@@ -391,4 +391,27 @@ describe('@antigravity-bridge/server integration', () => {
     expect(badWfBody.stepIndex).toBe(0);
     expect(badWfBody.action).toBe('unknown_step');
   });
+
+  it('ignores non-object JSON WebSocket payloads without crashing', async () => {
+    const system = createBridgeSystem({
+      host: '127.0.0.1',
+      httpPort: 0,
+      wsPort: 0,
+      quiet: true,
+    });
+    systems.push(system);
+    const { httpPort, wsPort } = await system.start();
+
+    const client = await connectMockExtension(wsPort);
+    sockets.push(client.ws);
+    await client.waitForMessage((m) => m.type === 'bridge_ready');
+
+    client.ws.send('null');
+    client.ws.send('[1, 2, 3]');
+    client.ws.send('"hello"');
+    client.ws.send('123');
+
+    const healthRes = await fetch(`http://127.0.0.1:${httpPort}/health`);
+    expect(healthRes.status).toBe(200);
+  });
 });

@@ -423,4 +423,36 @@ describe('@antigravity-bridge/sdk', () => {
       params: { ref: '@e2' },
     });
   });
+
+  it('throws descriptive timeout error on AbortError and falls back on empty baseUrl', async () => {
+    const abortFetch: typeof globalThis.fetch = async () => {
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      throw err;
+    };
+
+    const client = new AntigravityBridgeClient({
+      baseUrl: '   ',
+      timeoutMs: 1234,
+      fetch: abortFetch,
+    });
+
+    expect(client.baseUrl).toBe('http://127.0.0.1:8766');
+    await expect(client.health()).rejects.toThrow('Request timed out after 1234ms');
+  });
+
+  it('trims targets in splitTarget and handles NaN retries safely', async () => {
+    const { splitTarget } = await import('../client.js');
+    expect(splitTarget('  @e12  ')).toEqual({ ref: '@e12' });
+    expect(splitTarget('  #submit-btn  ')).toEqual({ selector: '#submit-btn' });
+
+    let calls = 0;
+    const okFetch: typeof globalThis.fetch = async () => {
+      calls++;
+      return new Response(JSON.stringify({ status: 'ok', timestamp: 1 }), { status: 200 });
+    };
+    const client = new AntigravityBridgeClient({ retries: Number.NaN, fetch: okFetch });
+    await client.health();
+    expect(calls).toBe(1);
+  });
 });

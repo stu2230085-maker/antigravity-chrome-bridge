@@ -129,10 +129,11 @@ export class BridgeClientError extends Error {
 }
 
 export function splitTarget(target: string): { ref?: string; selector?: string } {
-  if (/^@e\d+$/.test(target.trim())) {
-    return { ref: target.trim() };
+  const trimmed = target.trim();
+  if (/^@e\d+$/.test(trimmed)) {
+    return { ref: trimmed };
   }
-  return { selector: target };
+  return { selector: trimmed };
 }
 
 export class AntigravityBridgeClient {
@@ -144,12 +145,22 @@ export class AntigravityBridgeClient {
   private readonly fetchImpl: typeof globalThis.fetch;
 
   constructor(options: AntigravityBridgeClientOptions = {}) {
-    const rawUrl = options.baseUrl ?? `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`;
+    const trimmedUrl = options.baseUrl?.trim();
+    const rawUrl =
+      trimmedUrl && trimmedUrl.length > 0
+        ? trimmedUrl
+        : `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`;
     this.baseUrl = rawUrl.replace(/\/+$/, '');
     this.sessionId = options.sessionId;
     this.authToken = options.authToken;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
-    this.retries = Math.max(0, options.retries ?? 0);
+    this.timeoutMs =
+      options.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+        ? options.timeoutMs
+        : DEFAULT_COMMAND_TIMEOUT_MS;
+    this.retries =
+      options.retries !== undefined && Number.isFinite(options.retries) && options.retries > 0
+        ? Math.floor(options.retries)
+        : 0;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
   }
 
@@ -210,6 +221,9 @@ export class AntigravityBridgeClient {
         lastError = err;
         if (attempt >= this.retries) {
           if (err instanceof BridgeClientError) throw err;
+          if (err instanceof Error && err.name === 'AbortError') {
+            throw new BridgeClientError(`Request timed out after ${this.timeoutMs}ms`);
+          }
           const msg = err instanceof Error ? err.message : String(err);
           throw new BridgeClientError(msg);
         }
@@ -234,7 +248,10 @@ export class AntigravityBridgeClient {
   }
 
   traces(limit?: number): Promise<TracesResult> {
-    const query = limit !== undefined ? `?limit=${encodeURIComponent(String(limit))}` : '';
+    const validLimit =
+      limit !== undefined && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : undefined;
+    const query =
+      validLimit !== undefined ? `?limit=${encodeURIComponent(String(validLimit))}` : '';
     return this.requestJson<TracesResult>(`/api/v2/traces${query}`);
   }
 

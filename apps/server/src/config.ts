@@ -67,8 +67,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
 
   return {
     host: env.HOST || DEFAULT_HOST,
-    httpPort: Number.isFinite(httpPort) ? httpPort : DEFAULT_HTTP_PORT,
-    wsPort: Number.isFinite(wsPort) ? wsPort : DEFAULT_WS_PORT,
+    httpPort:
+      Number.isInteger(httpPort) && httpPort >= 0 && httpPort <= 65535
+        ? httpPort
+        : DEFAULT_HTTP_PORT,
+    wsPort: Number.isInteger(wsPort) && wsPort >= 0 && wsPort <= 65535 ? wsPort : DEFAULT_WS_PORT,
     commandTimeoutMs:
       Number.isFinite(commandTimeoutMs) && commandTimeoutMs > 0
         ? commandTimeoutMs
