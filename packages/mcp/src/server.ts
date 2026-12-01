@@ -464,7 +464,7 @@ export function createMcpBridgeServer(
           .array(
             z.object({
               action: z.string().min(1),
-              params: z.record(z.unknown()).optional(),
+              params: z.record(z.string(), z.unknown()).optional(),
               delayMs: z.number().int().min(0).optional(),
             }),
           )

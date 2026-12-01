@@ -343,7 +343,7 @@ export type TypedCommand = z.infer<typeof TypedCommandSchema>;
  */
 export const HttpCommandRequestSchema = z.object({
   action: z.string().min(1),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
   sessionId: z.string().min(1).optional(),
 });
 

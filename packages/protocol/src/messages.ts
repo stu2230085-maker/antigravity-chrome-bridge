@@ -50,7 +50,7 @@ export type HelloMessage = z.infer<typeof HelloMessageSchema>;
 export const WsCommandEnvelopeSchema = z.object({
   id: z.string().min(1),
   action: z.string().min(1),
-  params: z.record(z.unknown()).default({}),
+  params: z.record(z.string(), z.unknown()).default({}),
   sessionId: z.string().optional(),
 });
 
@@ -123,7 +123,7 @@ export type TraceEntry = z.infer<typeof TraceEntrySchema>;
 
 export const BatchStepSchema = z.object({
   action: z.string().min(1),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
   delayMs: z.number().int().min(0).optional(),
 });
 
@@ -143,7 +143,7 @@ export const BatchStepResultSchema = z.object({
   success: z.boolean(),
   id: z.string().optional(),
   durationMs: z.number().min(0),
-  result: z.record(z.unknown()).optional(),
+  result: z.record(z.string(), z.unknown()).optional(),
   error: z.string().optional(),
 });
 
