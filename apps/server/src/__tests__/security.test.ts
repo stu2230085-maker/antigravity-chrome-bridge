@@ -1,8 +1,13 @@
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { loadConfig } from '../config.js';
+import { createLogger } from '../logger.js';
 import { isAllowedOrigin, validateCommandPolicy } from '../middleware/security.js';
 import { type BridgeSystem, createBridgeSystem } from '../server.js';
+import { SessionManager } from '../services/session-manager.js';
+import { TraceStore } from '../services/trace-store.js';
+import { attachWsHub } from '../ws/ws-hub.js';
 
 async function connectMockExtension(
   wsPort: number,
@@ -543,5 +548,74 @@ describe('@antigravity-bridge/server security middleware', () => {
     expect(
       validateCommandPolicy('navigate', { url: 'https://example.com./ok' }, policyConfig),
     ).toEqual({ allowed: true });
+  });
+
+  it('enforces WebSocket Authorization Bearer header when wsRequireToken is enabled', async () => {
+    const system = createBridgeSystem({
+      host: '127.0.0.1',
+      httpPort: 0,
+      wsPort: 0,
+      authToken: 'ws-header-secret',
+      wsRequireToken: true,
+      quiet: true,
+    });
+    systems.push(system);
+    const { wsPort } = await system.start();
+
+    // Invalid Authorization header is rejected with 4001
+    const badHeaderWs = new WebSocket(`ws://127.0.0.1:${wsPort}`, {
+      headers: { Authorization: 'Bearer wrong-header-token' },
+    });
+    sockets.push(badHeaderWs);
+    const badCode = await new Promise<number>((resolve) => {
+      badHeaderWs.once('close', (code) => resolve(code));
+    });
+    expect(badCode).toBe(4001);
+    expect(system.sessionManager.listSessions()).toEqual([]);
+
+    // Valid Authorization Bearer header authenticates immediately and emits bridge_ready
+    const goodHeaderWs = new WebSocket(`ws://127.0.0.1:${wsPort}`, {
+      headers: { Authorization: 'Bearer ws-header-secret' },
+    });
+    sockets.push(goodHeaderWs);
+    const ready = await new Promise<Record<string, unknown>>((resolve, reject) => {
+      goodHeaderWs.once('message', (raw) =>
+        resolve(JSON.parse(raw.toString()) as Record<string, unknown>),
+      );
+      goodHeaderWs.once('error', reject);
+    });
+    expect(ready.type).toBe('bridge_ready');
+    expect(system.sessionManager.listSessions()).toHaveLength(1);
+  });
+
+  it('closes idle unauthenticated WebSocket connections after authTimeoutMs', async () => {
+    const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+    await new Promise<void>((resolve, reject) => {
+      wss.once('listening', () => resolve());
+      wss.once('error', reject);
+    });
+    const sessionManager = new SessionManager(new TraceStore());
+    attachWsHub(wss, sessionManager, createLogger(true), {
+      authToken: 'ws-timeout-secret',
+      wsRequireToken: true,
+      authTimeoutMs: 60,
+    });
+
+    try {
+      const { port } = wss.address() as AddressInfo;
+      const idleWs = await connectMockExtension(port);
+      sockets.push(idleWs);
+
+      const closed = await new Promise<{ code: number; reason: string }>((resolve) => {
+        idleWs.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+      });
+      expect(closed.code).toBe(4001);
+      expect(closed.reason).toBe('Authentication timeout');
+      expect(sessionManager.listSessions()).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) => {
+        wss.close(() => resolve());
+      });
+    }
   });
 });
