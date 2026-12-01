@@ -18,7 +18,7 @@
     "@antigravity-bridge/sdk": "workspace:*",
     "@antigravity-bridge/server": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.12.1",
-    "@types/node": "^22.15.17",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.1",
     "typescript": "^5.8.3",
     "vitest": "^4.0.0",
