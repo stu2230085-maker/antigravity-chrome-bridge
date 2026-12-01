@@ -37,41 +37,113 @@ export function resolveDashboardDistDir(explicitDir?: string): string {
   return candidates[0] as string;
 }
 
+export interface DashboardAsset {
+  content: Buffer;
+  bytes: Uint8Array<ArrayBuffer>;
+  contentType: string;
+  etag: string;
+}
+
+interface CachedDashboardAsset extends DashboardAsset {
+  filePath: string;
+  mtimeMs: number;
+  size: number;
+  checkedAt: number;
+}
+
+const MAX_CACHED_ASSETS = 128;
+const STAT_REVALIDATE_MS = 1000;
+const assetCache = new Map<string, CachedDashboardAsset>();
+
+export function clearDashboardAssetCache(): void {
+  assetCache.clear();
+}
+
 export function readDashboardAsset(
   dashboardDir: string,
   requestPath: string,
-): { content: Buffer; contentType: string } | null {
-  const normalizedSubPath = requestPath
-    .replace(/^\/ui\/?/, '')
-    .split('?')[0]
-    ?.replace(/^\/+/, '');
-  const relativeTarget =
-    !normalizedSubPath || normalizedSubPath.length === 0 ? 'index.html' : normalizedSubPath;
+): DashboardAsset | null {
+  const queryIdx = requestPath.indexOf('?');
+  const pathWithoutQuery = queryIdx === -1 ? requestPath : requestPath.slice(0, queryIdx);
+  const cacheKey = `${dashboardDir}\0${pathWithoutQuery}`;
+  const now = Date.now();
+  const cached = assetCache.get(cacheKey);
+  if (cached) {
+    if (now - cached.checkedAt < STAT_REVALIDATE_MS) {
+      return cached;
+    }
+    try {
+      const stat = statSync(cached.filePath);
+      if (!stat.isDirectory() && stat.mtimeMs === cached.mtimeMs && stat.size === cached.size) {
+        cached.checkedAt = now;
+        return cached;
+      }
+    } catch {
+      assetCache.delete(cacheKey);
+    }
+  }
+
+  const normalizedSubPath = pathWithoutQuery.replace(/^\/ui\/?/, '').replace(/^\/+/, '');
+  const relativeTarget = normalizedSubPath.length === 0 ? 'index.html' : normalizedSubPath;
 
   const rootDir = resolve(dashboardDir);
+
   const candidate = resolve(rootDir, relativeTarget);
   if (candidate !== rootDir && !candidate.startsWith(`${rootDir}${sep}`)) {
     return null;
   }
 
   let fileToServe = candidate;
-  if (!existsSync(fileToServe) || statSync(fileToServe).isDirectory()) {
+  let stat: ReturnType<typeof statSync> | null = null;
+  try {
+    stat = statSync(fileToServe);
+  } catch {
+    stat = null;
+  }
+
+  if (!stat || stat.isDirectory()) {
     // Fallback to index.html for SPA subpaths without file extension
     if (!relativeTarget.includes('.')) {
       fileToServe = resolve(rootDir, 'index.html');
+      try {
+        stat = statSync(fileToServe);
+      } catch {
+        return null;
+      }
     } else {
       return null;
     }
   }
 
-  if (!existsSync(fileToServe) || statSync(fileToServe).isDirectory()) {
+  if (stat.isDirectory()) {
     return null;
   }
 
+  const content = readFileSync(fileToServe);
+  const bytes = new Uint8Array(content.byteLength);
+  bytes.set(content);
   const ext = extname(fileToServe).toLowerCase();
   const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
-  return {
-    content: readFileSync(fileToServe),
+  const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+
+  const entry: CachedDashboardAsset = {
+    content,
+    bytes,
     contentType,
+    etag,
+    filePath: fileToServe,
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    checkedAt: now,
   };
+
+  if (assetCache.size >= MAX_CACHED_ASSETS) {
+    const oldestKey = assetCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      assetCache.delete(oldestKey);
+    }
+  }
+  assetCache.set(cacheKey, entry);
+
+  return entry;
 }

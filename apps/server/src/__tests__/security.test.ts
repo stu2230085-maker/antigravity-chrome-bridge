@@ -524,4 +524,24 @@ describe('@antigravity-bridge/server security middleware', () => {
     };
     expect(sessionsJson.sessions.map((s) => s.sessionId)).toEqual(['secure-ext']);
   });
+
+  it('normalizes trailing dots on hostnames in URL policy checks', () => {
+    const policyConfig = {
+      allowedDomains: ['example.com', '*.trusted.dev'],
+      blockedDomains: ['evil.com', '*.blocked.org'],
+    };
+
+    expect(
+      validateCommandPolicy('navigate', { url: 'https://evil.com./phish' }, policyConfig),
+    ).toMatchObject({ allowed: false });
+    expect(
+      validateCommandPolicy('navigate', { url: 'https://a.blocked.org./x' }, policyConfig),
+    ).toMatchObject({ allowed: false });
+    expect(
+      validateCommandPolicy('navigate', { url: 'https://api.trusted.dev./ok' }, policyConfig),
+    ).toEqual({ allowed: true });
+    expect(
+      validateCommandPolicy('navigate', { url: 'https://example.com./ok' }, policyConfig),
+    ).toEqual({ allowed: true });
+  });
 });

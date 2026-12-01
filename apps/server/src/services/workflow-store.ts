@@ -10,6 +10,8 @@ import {
 export class WorkflowStore {
   private readonly workflows = new Map<string, SavedWorkflow>();
   private readonly filePath?: string;
+  private cachedList: SavedWorkflow[] | null = null;
+  private dirEnsured = false;
 
   constructor(filePath?: string) {
     const trimmed = filePath?.trim();
@@ -18,7 +20,12 @@ export class WorkflowStore {
   }
 
   list(): SavedWorkflow[] {
-    return Array.from(this.workflows.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+    if (this.cachedList === null) {
+      this.cachedList = Array.from(this.workflows.values()).sort(
+        (a, b) => b.updatedAt - a.updatedAt,
+      );
+    }
+    return this.cachedList.slice();
   }
 
   get(id: string): SavedWorkflow | undefined {
@@ -40,6 +47,7 @@ export class WorkflowStore {
     };
 
     this.workflows.set(id, workflow);
+    this.cachedList = null;
     this.persistToDisk();
     return { workflow, created: !existing };
   }
@@ -47,6 +55,7 @@ export class WorkflowStore {
   delete(id: string): boolean {
     const removed = this.workflows.delete(id);
     if (removed) {
+      this.cachedList = null;
       this.persistToDisk();
     }
     return removed;
@@ -54,6 +63,7 @@ export class WorkflowStore {
 
   clear(): void {
     this.workflows.clear();
+    this.cachedList = null;
     this.persistToDisk();
   }
 
@@ -76,6 +86,7 @@ export class WorkflowStore {
             this.workflows.set(parsed.data.id, parsed.data);
           }
         }
+        this.cachedList = null;
       }
     } catch {
       // Ignore unreadable/corrupt workflow store file on startup
@@ -87,7 +98,10 @@ export class WorkflowStore {
       return;
     }
 
-    mkdirSync(dirname(this.filePath), { recursive: true });
+    if (!this.dirEnsured) {
+      mkdirSync(dirname(this.filePath), { recursive: true });
+      this.dirEnsured = true;
+    }
     const tmpPath = `${this.filePath}.${process.pid}.tmp`;
     writeFileSync(tmpPath, JSON.stringify(this.list(), null, 2), 'utf8');
     renameSync(tmpPath, this.filePath);

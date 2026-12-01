@@ -357,26 +357,26 @@ export function validateTypedCommand(
   action: string,
   params: Record<string, unknown> = {},
 ): CommandValidationResult {
-  const parsedAction = CommandActionSchema.safeParse(action);
-  if (!parsedAction.success) {
+  if (!Object.hasOwn(CommandParamsSchemas, action)) {
     return {
       ok: false,
       error: `Unknown command action "${action}"`,
     };
   }
 
-  const parsedCommand = TypedCommandSchema.safeParse({
-    action: parsedAction.data,
-    params,
-  });
-  if (!parsedCommand.success) {
-    const issue = parsedCommand.error.issues[0];
-    const field = issue && issue.path.length > 1 ? ` (${issue.path.slice(1).join('.')})` : '';
+  const typedAction = action as CommandAction;
+  const parsedParams = CommandParamsSchemas[typedAction].safeParse(params);
+  if (!parsedParams.success) {
+    const issue = parsedParams.error.issues[0];
+    const field = issue && issue.path.length > 0 ? ` (${issue.path.join('.')})` : '';
     return {
       ok: false,
       error: `Invalid parameters for "${action}"${field}: ${issue?.message ?? 'validation failed'}`,
     };
   }
 
-  return { ok: true, data: parsedCommand.data };
+  return {
+    ok: true,
+    data: { action: typedAction, params: parsedParams.data } as TypedCommand,
+  };
 }

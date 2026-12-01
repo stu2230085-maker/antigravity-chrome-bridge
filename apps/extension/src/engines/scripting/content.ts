@@ -18,8 +18,10 @@ export async function cmdScreenshot(params: Record<string, unknown>): Promise<Co
   const tab = await resolveTab(params);
   if (tab.id === undefined) return { success: false, error: 'Resolved tab has no ID' };
 
-  await chrome.tabs.update(tab.id, { active: true });
-  await new Promise((r) => setTimeout(r, 200));
+  if (!tab.active) {
+    await chrome.tabs.update(tab.id, { active: true });
+    await new Promise((r) => setTimeout(r, 50));
+  }
 
   const format = params.format === 'jpeg' ? 'jpeg' : 'png';
   const quality = typeof params.quality === 'number' ? params.quality : 80;

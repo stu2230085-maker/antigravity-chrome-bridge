@@ -36,8 +36,16 @@ const ACTION_DESCRIPTIONS: Record<string, string> = {
   get_network_logs: 'Read per-tab CDP network request/response/failure logs',
 };
 
+const OPENAPI_SPEC_CACHE = new Map<string, Record<string, unknown>>();
+const MAX_OPENAPI_CACHE_ENTRIES = 32;
+
 export function buildOpenApiSpec(serverUrl = `http://127.0.0.1:${DEFAULT_HTTP_PORT}`) {
-  return {
+  const cached = OPENAPI_SPEC_CACHE.get(serverUrl);
+  if (cached) {
+    return cached;
+  }
+
+  const spec = {
     openapi: '3.1.0',
     info: {
       title: 'Antigravity Chrome Bridge API',
@@ -549,15 +557,30 @@ export function buildOpenApiSpec(serverUrl = `http://127.0.0.1:${DEFAULT_HTTP_PO
       description: ACTION_DESCRIPTIONS[action] ?? '',
     })),
   };
+
+  if (OPENAPI_SPEC_CACHE.size >= MAX_OPENAPI_CACHE_ENTRIES) {
+    const oldestKey = OPENAPI_SPEC_CACHE.keys().next().value;
+    if (oldestKey !== undefined) {
+      OPENAPI_SPEC_CACHE.delete(oldestKey);
+    }
+  }
+  OPENAPI_SPEC_CACHE.set(serverUrl, spec);
+  return spec;
 }
 
+let cachedDocsHtml: string | null = null;
+
 export function renderDocsHtml(): string {
+  if (cachedDocsHtml !== null) {
+    return cachedDocsHtml;
+  }
+
   const actionRows = COMMAND_ACTIONS.map(
     (action) =>
       `<tr><td><code>${action}</code></td><td>${ACTION_DESCRIPTIONS[action] ?? ''}</td></tr>`,
   ).join('\n');
 
-  return `<!DOCTYPE html>
+  cachedDocsHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -606,4 +629,5 @@ export function renderDocsHtml(): string {
   </table>
 </body>
 </html>`;
+  return cachedDocsHtml;
 }

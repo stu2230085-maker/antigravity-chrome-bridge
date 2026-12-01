@@ -36,6 +36,7 @@ export class SessionManager {
   private readonly sessions = new Map<string, ExtensionSession>();
   private readonly socketToSessionId = new Map<WebSocket, string>();
   private readonly pendingCommands = new Map<string, PendingCommand>();
+  private readonly pendingBySession = new Map<string, Set<string>>();
   private activeSessionId: string | null = null;
 
   constructor(
@@ -44,6 +45,30 @@ export class SessionManager {
     private readonly logger: Logger,
     private readonly eventBus?: BridgeEventBus,
   ) {}
+
+  private emitSessionsIfSubscribed(): void {
+    if (this.eventBus && this.eventBus.subscriberCount > 0) {
+      this.eventBus.emitSessions(this.listSessions());
+    }
+  }
+
+  private trackPending(sessionId: string, commandId: string): void {
+    let ids = this.pendingBySession.get(sessionId);
+    if (!ids) {
+      ids = new Set<string>();
+      this.pendingBySession.set(sessionId, ids);
+    }
+    ids.add(commandId);
+  }
+
+  private untrackPending(sessionId: string, commandId: string): void {
+    const ids = this.pendingBySession.get(sessionId);
+    if (!ids) return;
+    ids.delete(commandId);
+    if (ids.size === 0) {
+      this.pendingBySession.delete(sessionId);
+    }
+  }
 
   registerConnection(ws: WebSocket, remoteAddress?: string): ExtensionSession {
     const sessionId = `session-${crypto.randomUUID()}`;
@@ -60,7 +85,7 @@ export class SessionManager {
     this.sessions.set(sessionId, session);
     this.socketToSessionId.set(ws, sessionId);
     this.activeSessionId = sessionId;
-    this.eventBus?.emitSessions(this.listSessions());
+    this.emitSessionsIfSubscribed();
     return session;
   }
 
@@ -102,15 +127,26 @@ export class SessionManager {
         this.activeSessionId = metadata.sessionId;
       }
 
-      // Update any in-flight pending commands attached to old generated ID
-      for (const pending of this.pendingCommands.values()) {
-        if (pending.sessionId === currentId) {
-          pending.sessionId = metadata.sessionId;
+      // Move any in-flight pending commands attached to old generated ID in O(session pending)
+      const oldPendingIds = this.pendingBySession.get(currentId);
+      if (oldPendingIds && oldPendingIds.size > 0) {
+        this.pendingBySession.delete(currentId);
+        let targetSet = this.pendingBySession.get(metadata.sessionId);
+        if (!targetSet) {
+          targetSet = new Set<string>();
+          this.pendingBySession.set(metadata.sessionId, targetSet);
+        }
+        for (const cmdId of oldPendingIds) {
+          const pending = this.pendingCommands.get(cmdId);
+          if (pending) {
+            pending.sessionId = metadata.sessionId;
+            targetSet.add(cmdId);
+          }
         }
       }
     }
 
-    this.eventBus?.emitSessions(this.listSessions());
+    this.emitSessionsIfSubscribed();
     return session;
   }
 
@@ -150,11 +186,14 @@ export class SessionManager {
       }
     }
 
-    // Fallback to latest open session
-    const openSessions = Array.from(this.sessions.values()).filter(
-      (s) => s.ws.readyState === WebSocket.OPEN,
-    );
-    return openSessions.at(-1);
+    // Fallback to latest open session without intermediate array allocations
+    let latestOpen: ExtensionSession | undefined;
+    for (const session of this.sessions.values()) {
+      if (session.ws.readyState === WebSocket.OPEN) {
+        latestOpen = session;
+      }
+    }
+    return latestOpen;
   }
 
   hasConnectedSession(): boolean {
@@ -171,17 +210,21 @@ export class SessionManager {
   }
 
   listSessions(): SessionSummary[] {
-    return Array.from(this.sessions.values())
-      .filter((s) => s.ws.readyState === WebSocket.OPEN)
-      .map((s) => ({
-        sessionId: s.sessionId,
-        profile: s.profile,
-        connectedAt: s.connectedAt,
-        lastSeenAt: s.lastSeenAt,
-        remoteAddress: s.remoteAddress,
-        version: s.version,
-        active: s.sessionId === this.activeSessionId,
-      }));
+    const summaries: SessionSummary[] = [];
+    for (const s of this.sessions.values()) {
+      if (s.ws.readyState === WebSocket.OPEN) {
+        summaries.push({
+          sessionId: s.sessionId,
+          profile: s.profile,
+          connectedAt: s.connectedAt,
+          lastSeenAt: s.lastSeenAt,
+          remoteAddress: s.remoteAddress,
+          version: s.version,
+          active: s.sessionId === this.activeSessionId,
+        });
+      }
+    }
+    return summaries;
   }
 
   sendCommand(
@@ -209,11 +252,13 @@ export class SessionManager {
 
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
+        const pending = this.pendingCommands.get(commandId);
         this.pendingCommands.delete(commandId);
+        this.untrackPending(pending?.sessionId ?? session.sessionId, commandId);
         const errorMsg = `Command timed out after ${this.commandTimeoutMs / 1000}s`;
         this.traceStore.record({
           id: commandId,
-          sessionId: session.sessionId,
+          sessionId: pending?.sessionId ?? session.sessionId,
           action,
           startedAt,
           durationMs: Date.now() - startedAt,
@@ -232,12 +277,14 @@ export class SessionManager {
         reject,
         timer,
       });
+      this.trackPending(session.sessionId, commandId);
 
       try {
         session.ws.send(JSON.stringify(envelope));
       } catch (err) {
         clearTimeout(timer);
         this.pendingCommands.delete(commandId);
+        this.untrackPending(session.sessionId, commandId);
         const message = err instanceof Error ? err.message : String(err);
         const sendErr = new Error(`Failed to send command: ${message}`);
         this.traceStore.record({
@@ -263,6 +310,7 @@ export class SessionManager {
 
     clearTimeout(pending.timer);
     this.pendingCommands.delete(id);
+    this.untrackPending(pending.sessionId, id);
     this.touchSocket(ws);
 
     const success = response.success !== false;
@@ -293,12 +341,20 @@ export class SessionManager {
     this.sessions.delete(sessionId);
 
     if (this.activeSessionId === sessionId) {
-      const remaining = Array.from(this.sessions.keys());
-      this.activeSessionId = remaining.at(-1) ?? null;
+      let lastKey: string | null = null;
+      for (const key of this.sessions.keys()) {
+        lastKey = key;
+      }
+      this.activeSessionId = lastKey;
     }
 
-    for (const [cmdId, pending] of this.pendingCommands) {
-      if (pending.sessionId === sessionId) {
+    const sessionPending = this.pendingBySession.get(sessionId);
+    if (sessionPending) {
+      this.pendingBySession.delete(sessionId);
+      const now = Date.now();
+      for (const cmdId of sessionPending) {
+        const pending = this.pendingCommands.get(cmdId);
+        if (!pending) continue;
         clearTimeout(pending.timer);
         this.pendingCommands.delete(cmdId);
         this.traceStore.record({
@@ -306,7 +362,7 @@ export class SessionManager {
           sessionId: pending.sessionId,
           action: pending.action,
           startedAt: pending.startedAt,
-          durationMs: Date.now() - pending.startedAt,
+          durationMs: now - pending.startedAt,
           success: false,
           error: reason,
         });
@@ -314,7 +370,7 @@ export class SessionManager {
       }
     }
 
-    this.eventBus?.emitSessions(this.listSessions());
+    this.emitSessionsIfSubscribed();
   }
 
   rejectAllPending(reason = 'Server shutting down'): void {
@@ -323,5 +379,6 @@ export class SessionManager {
       this.pendingCommands.delete(cmdId);
       pending.reject(new Error(reason));
     }
+    this.pendingBySession.clear();
   }
 }
