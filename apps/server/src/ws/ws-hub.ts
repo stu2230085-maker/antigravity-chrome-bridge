@@ -8,10 +8,21 @@ import {
 } from '../middleware/security.js';
 import type { SessionManager } from '../services/session-manager.js';
 
+const BEARER_HEADER_RE = /^Bearer\s+(.+)$/i;
+const DEFAULT_WS_AUTH_TIMEOUT_MS = 10_000;
+
+function extractBearerToken(headerValue: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(headerValue) ? headerValue[0] : headerValue;
+  if (!raw) return undefined;
+  const match = BEARER_HEADER_RE.exec(raw.trim());
+  return match?.[1]?.trim() || undefined;
+}
+
 export interface WsHubAuthOptions {
   authToken?: string;
   wsRequireToken?: boolean;
   allowedOrigins?: string[];
+  authTimeoutMs?: number;
 }
 
 export function attachWsHub(
@@ -24,6 +35,12 @@ export function attachWsHub(
   const expectedTokenBuf = expectedToken ? Buffer.from(expectedToken, 'utf8') : undefined;
   const requireToken = Boolean(authOptions.wsRequireToken && expectedTokenBuf);
   const compiledAllowedOrigins = compileAllowedOrigins(authOptions.allowedOrigins);
+  const authTimeoutMs =
+    authOptions.authTimeoutMs !== undefined &&
+    Number.isFinite(authOptions.authTimeoutMs) &&
+    authOptions.authTimeoutMs > 0
+      ? Math.floor(authOptions.authTimeoutMs)
+      : DEFAULT_WS_AUTH_TIMEOUT_MS;
 
   wss.on('connection', (ws: WebSocket, req) => {
     const clientIp = req.socket.remoteAddress;
@@ -35,6 +52,8 @@ export function attachWsHub(
       ws.close(4003, 'Forbidden origin');
       return;
     }
+
+    const headerToken = extractBearerToken(req.headers.authorization);
     let queryToken: string | undefined;
     if (req.url?.includes('token=')) {
       try {
@@ -45,21 +64,43 @@ export function attachWsHub(
       }
     }
 
+    const handshakeToken = headerToken ?? queryToken;
     if (
       requireToken &&
       expectedTokenBuf &&
-      queryToken &&
-      !tokensMatchBuffer(expectedTokenBuf, queryToken)
+      handshakeToken &&
+      !tokensMatchBuffer(expectedTokenBuf, handshakeToken)
     ) {
       logger.warn(`Rejected WebSocket connection from ${clientIp ?? 'unknown'}: invalid token`);
       ws.close(4001, 'Unauthorized');
       return;
     }
 
-    let authenticated = !requireToken || Boolean(queryToken && expectedTokenBuf);
+    let authenticated = !requireToken || Boolean(handshakeToken && expectedTokenBuf);
     let initialSession = authenticated
       ? sessionManager.registerConnection(ws, clientIp)
       : undefined;
+
+    let authTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearAuthTimer = (): void => {
+      if (authTimer !== undefined) {
+        clearTimeout(authTimer);
+        authTimer = undefined;
+      }
+    };
+
+    if (!authenticated && requireToken && expectedTokenBuf) {
+      authTimer = setTimeout(() => {
+        authTimer = undefined;
+        if (!authenticated && ws.readyState === ws.OPEN) {
+          logger.warn(
+            `Closing unauthenticated WebSocket connection from ${clientIp ?? 'unknown'}: auth timeout`,
+          );
+          ws.close(4001, 'Authentication timeout');
+        }
+      }, authTimeoutMs);
+      authTimer.unref?.();
+    }
 
     if (initialSession) {
       logger.ws(`Extension connected (${initialSession.sessionId}) from ${clientIp ?? 'unknown'}`);
@@ -94,6 +135,7 @@ export function attachWsHub(
         if (!parsed.success) {
           logger.warn(`Invalid hello payload: ${parsed.error.message}`);
           if (!authenticated) {
+            clearAuthTimer();
             ws.close(4001, 'Unauthorized');
           }
           return;
@@ -104,10 +146,12 @@ export function attachWsHub(
             logger.warn(
               `Rejected WebSocket hello from ${clientIp ?? 'unknown'}: invalid or missing token`,
             );
+            clearAuthTimer();
             ws.close(4001, 'Unauthorized');
             return;
           }
           authenticated = true;
+          clearAuthTimer();
           initialSession = sessionManager.registerConnection(ws, clientIp);
           logger.ws(
             `Extension connected (${initialSession.sessionId}) from ${clientIp ?? 'unknown'}`,
@@ -137,6 +181,7 @@ export function attachWsHub(
         logger.warn(
           `Rejected unauthenticated WebSocket message (${String(data.type ?? 'unknown')})`,
         );
+        clearAuthTimer();
         ws.close(4001, 'Unauthorized');
         return;
       }
@@ -162,6 +207,7 @@ export function attachWsHub(
     });
 
     ws.on('close', (code, reason) => {
+      clearAuthTimer();
       const session = sessionManager.getSessionBySocket(ws);
       if (session) {
         logger.ws(
