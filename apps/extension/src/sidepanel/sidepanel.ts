@@ -52,6 +52,8 @@ const tabPanels = Array.from(document.querySelectorAll<HTMLElement>('.tab-panel'
 const btnSnapOverlay = $<HTMLButtonElement>('#btnSnapOverlay');
 const btnClearMarks = $<HTMLButtonElement>('#btnClearMarks');
 const feedFeedback = $<HTMLDivElement>('#feedFeedback');
+const feedFilterInput = $<HTMLInputElement>('#feedFilterInput');
+const btnClearFeed = $<HTMLButtonElement>('#btnClearFeed');
 const feedCount = $<HTMLSpanElement>('#feedCount');
 const feedList = $<HTMLUListElement>('#feedList');
 
@@ -138,19 +140,27 @@ function updateStatusUI(status?: StatusPayload): void {
 
 function renderCommandFeed(history: CommandFeedItem[]): void {
   lastFeedHistory = history;
-  feedCount.textContent = String(history.length);
+  const query = feedFilterInput.value.trim().toLowerCase();
+  const filtered = query
+    ? history.filter((item) =>
+        `${item.action} ${item.source ?? ''} ${item.error ?? ''}`.toLowerCase().includes(query),
+      )
+    : history;
+
+  feedCount.textContent = query ? `${filtered.length}/${history.length}` : String(history.length);
   feedList.replaceChildren();
 
-  if (history.length === 0) {
+  if (filtered.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'empty-state';
-    empty.textContent = t(currentLocale, 'emptyFeed');
+    empty.textContent =
+      history.length === 0 ? t(currentLocale, 'emptyFeed') : t(currentLocale, 'emptyFeedFilter');
     feedList.appendChild(empty);
     return;
   }
 
   const fragment = document.createDocumentFragment();
-  for (const item of history) {
+  for (const item of filtered) {
     const li = document.createElement('li');
     li.className = 'feed-item';
 
@@ -382,6 +392,14 @@ for (const btn of tabButtons) {
     }
   });
 }
+
+feedFilterInput.addEventListener('input', () => {
+  renderCommandFeed(lastFeedHistory);
+});
+
+btnClearFeed.addEventListener('click', () => {
+  renderCommandFeed([]);
+});
 
 btnSnapOverlay.addEventListener('click', () => {
   btnSnapOverlay.disabled = true;

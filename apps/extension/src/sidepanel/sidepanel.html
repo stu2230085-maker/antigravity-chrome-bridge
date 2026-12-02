@@ -83,7 +83,18 @@
       <div class="card fill-card">
         <div class="card-title-row">
           <span class="card-title" data-i18n="cardLiveFeed">Live Command Feed</span>
-          <span class="count-badge" id="feedCount">0</span>
+          <div class="header-right">
+            <input
+              id="feedFilterInput"
+              class="filter-input-sm"
+              type="search"
+              placeholder="Filter feed…"
+              data-i18n-placeholder="placeholderFeedFilter"
+              aria-label="Filter command feed"
+            />
+            <button type="button" class="lang-toggle" id="btnClearFeed" data-i18n="btnClearFeed">Clear</button>
+            <span class="count-badge" id="feedCount">0</span>
+          </div>
         </div>
         <ul class="feed-list" id="feedList">
           <li class="empty-state" data-i18n="emptyFeed">実行されたコマンドはここに表示されます</li>

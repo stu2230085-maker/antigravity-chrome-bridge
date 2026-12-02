@@ -497,3 +497,18 @@ body {
   --text-secondary: #475569;
   --text-muted: #64748b;
 }
+
+.filter-input-sm {
+  width: 105px;
+  padding: 3px 7px;
+  font-size: 11px;
+  color: var(--text-primary, #e8e8ec);
+  background: var(--bg-secondary, #16161e);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  border-radius: 6px;
+  outline: none;
+}
+
+.filter-input-sm:focus {
+  border-color: rgba(99, 102, 241, 0.55);
+}
