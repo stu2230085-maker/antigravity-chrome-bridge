@@ -7,6 +7,7 @@ import {
   extractImageDataUrl,
   extractSnapshotElements,
   filterSnapshotElements,
+  filterTraces,
   formatDuration,
   formatUptime,
   loadStoredAuthToken,
@@ -15,6 +16,13 @@ import {
   prependTrace,
   saveStoredAuthToken,
 } from '../api.js';
+import {
+  DASHBOARD_MESSAGES,
+  detectDefaultLocale,
+  loadStoredLocale,
+  saveStoredLocale,
+  t,
+} from '../i18n.js';
 
 describe('@antigravity-bridge/dashboard API & formatting helpers', () => {
   it('builds Authorization Bearer header only when token is non-empty and persists token', () => {
@@ -153,5 +161,52 @@ describe('@antigravity-bridge/dashboard API & formatting helpers', () => {
     expect(filterSnapshotElements(elements, '@e2').map((e) => e.ref)).toEqual(['@e2']);
     expect(filterSnapshotElements(elements, 'example.com').map((e) => e.ref)).toEqual(['@e2']);
     expect(filterSnapshotElements(elements, 'nonexistent')).toHaveLength(0);
+  });
+
+  it('filters traces by query and status (all / ok / err)', () => {
+    const traces = [
+      {
+        id: '1',
+        sessionId: 'sess-a',
+        action: 'navigate',
+        startedAt: 1,
+        durationMs: 20,
+        success: true,
+      },
+      {
+        id: '2',
+        sessionId: 'sess-b',
+        action: 'click',
+        startedAt: 2,
+        durationMs: 5,
+        success: false,
+        error: 'Not found',
+      },
+    ];
+    expect(filterTraces(traces, '', 'all')).toHaveLength(2);
+    expect(filterTraces(traces, '', 'ok').map((x) => x.id)).toEqual(['1']);
+    expect(filterTraces(traces, '', 'err').map((x) => x.id)).toEqual(['2']);
+    expect(filterTraces(traces, 'not found', 'all').map((x) => x.id)).toEqual(['2']);
+    expect(filterTraces(traces, 'sess-a', 'ok').map((x) => x.id)).toEqual(['1']);
+  });
+
+  it('supports bilingual (ja/en) dashboard i18n with full key parity', () => {
+    expect(Object.keys(DASHBOARD_MESSAGES.ja).sort()).toEqual(
+      Object.keys(DASHBOARD_MESSAGES.en).sort(),
+    );
+    expect(detectDefaultLocale('ja-JP')).toBe('ja');
+    expect(detectDefaultLocale('en-US')).toBe('en');
+    expect(t('ja', 'statusOnline', { count: 2 })).toBe('ブリッジ接続中 (2 セッション)');
+    expect(t('en', 'statusOnline', { count: 2 })).toBe('Bridge Online (2 sessions)');
+
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    };
+    saveStoredLocale('ja', mockStorage);
+    expect(loadStoredLocale(mockStorage, 'en-US')).toBe('ja');
   });
 });

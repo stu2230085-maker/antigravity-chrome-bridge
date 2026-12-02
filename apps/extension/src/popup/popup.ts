@@ -1,4 +1,12 @@
 import { DEFAULT_WS_URL } from '@antigravity-bridge/protocol';
+import {
+  applyI18nToDom,
+  deriveDashboardUrl,
+  detectDefaultLocale,
+  type Locale,
+  t,
+  UI_LOCALE_STORAGE_KEY,
+} from '../shared/i18n.js';
 
 interface StatusPayload {
   connected?: boolean;
@@ -20,40 +28,61 @@ const profileBadge = $<HTMLDivElement>('#profileBadge');
 const serverUrlInput = $<HTMLInputElement>('#serverUrl');
 const profileNameInput = $<HTMLInputElement>('#profileName');
 const authTokenInput = $<HTMLInputElement>('#authToken');
+const toggleTokenBtn = $<HTMLButtonElement>('#toggleTokenBtn');
+const langToggleBtn = $<HTMLButtonElement>('#langToggleBtn');
 const connectBtn = $<HTMLButtonElement>('#connectBtn');
+const connectBtnLabel = $<HTMLSpanElement>('#connectBtnLabel');
 const disconnectBtn = $<HTMLButtonElement>('#disconnectBtn');
 const openSidePanelBtn = $<HTMLButtonElement>('#openSidePanelBtn');
+const openDashboardBtn = $<HTMLButtonElement>('#openDashboardBtn');
 const groupInfo = $<HTMLDivElement>('#groupInfo');
 const groupText = $<HTMLParagraphElement>('#groupText');
 
 let currentWindowId: number | undefined;
+let currentLocale: Locale = detectDefaultLocale(
+  typeof navigator !== 'undefined' ? navigator.language : undefined,
+);
+let lastStatus: StatusPayload | undefined;
+
+function applyLocale(locale: Locale): void {
+  currentLocale = locale;
+  applyI18nToDom(locale);
+  langToggleBtn.textContent = locale === 'ja' ? 'EN' : '日本語';
+  if (lastStatus) {
+    updateUI(lastStatus);
+  }
+}
 
 function updateUI(status?: StatusPayload): void {
+  lastStatus = status;
   const connected = Boolean(status?.connected);
 
   statusCard.className = `status-card ${connected ? 'connected' : 'disconnected'}`;
   statusDot.className = `status-dot ${connected ? 'connected' : 'disconnected'}`;
-  statusLabel.textContent = connected ? '接続中' : '未接続';
+  statusLabel.textContent = connected
+    ? t(currentLocale, 'statusConnected')
+    : t(currentLocale, 'statusDisconnected');
   statusDetails.textContent = connected
-    ? 'サーバーに接続済み'
-    : 'ブリッジサーバーに接続していません';
+    ? t(currentLocale, 'statusDetailsConnected')
+    : t(currentLocale, 'statusDetailsDisconnected');
 
   if (status?.profileName) {
     profileBadge.style.display = 'block';
-    profileBadge.textContent = `プロファイル: ${status.profileName}`;
+    profileBadge.textContent = t(currentLocale, 'profileBadge', { name: status.profileName });
   } else {
     profileBadge.style.display = 'none';
   }
 
   connectBtn.disabled = connected;
+  connectBtnLabel.textContent = t(currentLocale, 'btnConnect');
   disconnectBtn.disabled = !connected;
 
   if (status?.groupId) {
     groupInfo.style.display = 'block';
-    groupText.textContent = `グループID: ${status.groupId}`;
+    groupText.textContent = t(currentLocale, 'tabGroupId', { id: status.groupId });
   } else {
     groupInfo.style.display = connected ? 'block' : 'none';
-    groupText.textContent = '操作開始時に自動作成されます';
+    groupText.textContent = t(currentLocale, 'tabGroupAuto');
   }
 }
 
@@ -67,29 +96,8 @@ function refreshStatus(): void {
   });
 }
 
-async function init(): Promise<void> {
-  const stored = await chrome.storage.local.get({
-    serverUrl: DEFAULT_WS_URL,
-    profileName: 'default',
-    authToken: '',
-  });
-  serverUrlInput.value =
-    typeof stored.serverUrl === 'string' && stored.serverUrl ? stored.serverUrl : DEFAULT_WS_URL;
-  profileNameInput.value =
-    typeof stored.profileName === 'string' && stored.profileName ? stored.profileName : 'default';
-  authTokenInput.value = typeof stored.authToken === 'string' ? stored.authToken : '';
-
-  try {
-    const win = await chrome.windows?.getCurrent();
-    currentWindowId = win?.id;
-  } catch {
-    currentWindowId = undefined;
-  }
-
-  refreshStatus();
-}
-
-connectBtn.addEventListener('click', () => {
+function triggerConnect(): void {
+  if (connectBtn.disabled) return;
   const url = serverUrlInput.value.trim();
   if (!url) {
     serverUrlInput.focus();
@@ -99,7 +107,7 @@ connectBtn.addEventListener('click', () => {
   const authToken = authTokenInput.value.trim();
 
   connectBtn.disabled = true;
-  connectBtn.textContent = '接続中...';
+  connectBtnLabel.textContent = t(currentLocale, 'btnConnecting');
 
   chrome.runtime.sendMessage(
     {
@@ -111,11 +119,58 @@ connectBtn.addEventListener('click', () => {
     () => {
       setTimeout(refreshStatus, 1000);
       setTimeout(() => {
-        connectBtn.textContent = '接続';
+        connectBtnLabel.textContent = t(currentLocale, 'btnConnect');
       }, 1200);
     },
   );
+}
+
+async function init(): Promise<void> {
+  const stored = await chrome.storage.local.get({
+    serverUrl: DEFAULT_WS_URL,
+    profileName: 'default',
+    authToken: '',
+    [UI_LOCALE_STORAGE_KEY]: '',
+  });
+  serverUrlInput.value =
+    typeof stored.serverUrl === 'string' && stored.serverUrl ? stored.serverUrl : DEFAULT_WS_URL;
+  profileNameInput.value =
+    typeof stored.profileName === 'string' && stored.profileName ? stored.profileName : 'default';
+  authTokenInput.value = typeof stored.authToken === 'string' ? stored.authToken : '';
+
+  const savedLocale = stored[UI_LOCALE_STORAGE_KEY];
+  applyLocale(savedLocale === 'ja' || savedLocale === 'en' ? savedLocale : currentLocale);
+
+  try {
+    const win = await chrome.windows?.getCurrent();
+    currentWindowId = win?.id;
+  } catch {
+    currentWindowId = undefined;
+  }
+
+  refreshStatus();
+}
+
+langToggleBtn.addEventListener('click', () => {
+  const next: Locale = currentLocale === 'ja' ? 'en' : 'ja';
+  applyLocale(next);
+  void chrome.storage.local.set({ [UI_LOCALE_STORAGE_KEY]: next });
 });
+
+toggleTokenBtn.addEventListener('click', () => {
+  authTokenInput.type = authTokenInput.type === 'password' ? 'text' : 'password';
+});
+
+connectBtn.addEventListener('click', triggerConnect);
+
+for (const input of [serverUrlInput, profileNameInput, authTokenInput]) {
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      triggerConnect();
+    }
+  });
+}
 
 disconnectBtn.addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'disconnect' }, () => {
@@ -135,6 +190,11 @@ openSidePanelBtn.addEventListener('click', () => {
       chrome.runtime.sendMessage({ type: 'open_side_panel', windowId: win?.id });
     }
   });
+});
+
+openDashboardBtn.addEventListener('click', () => {
+  const dashboardUrl = deriveDashboardUrl(serverUrlInput.value || DEFAULT_WS_URL);
+  void chrome.tabs.create({ url: dashboardUrl });
 });
 
 serverUrlInput.addEventListener('change', () => {
@@ -157,6 +217,14 @@ authTokenInput.addEventListener('change', () => {
 chrome.runtime.onMessage.addListener((message: { type?: string } & StatusPayload) => {
   if (message.type === 'status_update') {
     updateUI(message);
+  }
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') return;
+  const next = changes[UI_LOCALE_STORAGE_KEY]?.newValue;
+  if (next === 'ja' || next === 'en') {
+    applyLocale(next);
   }
 });
 

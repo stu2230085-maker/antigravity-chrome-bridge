@@ -6,10 +6,12 @@ import type {
 } from '@antigravity-bridge/protocol';
 import {
   buildEventsUrl,
+  COMMAND_PARAM_TEMPLATES,
   DashboardApiClient,
   extractImageDataUrl,
   extractSnapshotElements,
   filterSnapshotElements,
+  filterTraces,
   formatDuration,
   formatTraceTime,
   formatUptime,
@@ -18,28 +20,41 @@ import {
   parseWorkflowSteps,
   prependTrace,
   saveStoredAuthToken,
+  type TraceStatusFilter,
 } from './api.js';
+import { applyI18nToDom, type Locale, loadStoredLocale, saveStoredLocale, t } from './i18n.js';
 
 interface DashboardState {
+  locale: Locale;
   sessions: SessionSummary[];
   traces: TraceEntry[];
   workflows: SavedWorkflow[];
   snapshotElements: SnapshotElement[];
   snapshotFilter: string;
+  traceFilter: string;
+  traceStatusFilter: TraceStatusFilter;
+  latestPreviewUrl: string | null;
   selectedSessionId: string;
   authToken: string;
   serverConnected: boolean;
   sseConnected: boolean;
 }
 
+const storageRef = typeof localStorage !== 'undefined' ? localStorage : undefined;
+const navLang = typeof navigator !== 'undefined' ? navigator.language : undefined;
+
 const state: DashboardState = {
+  locale: loadStoredLocale(storageRef, navLang),
   sessions: [],
   traces: [],
   workflows: [],
   snapshotElements: [],
   snapshotFilter: '',
+  traceFilter: '',
+  traceStatusFilter: 'all',
+  latestPreviewUrl: null,
   selectedSessionId: '',
-  authToken: loadStoredAuthToken(typeof localStorage !== 'undefined' ? localStorage : undefined),
+  authToken: loadStoredAuthToken(storageRef),
   serverConnected: false,
   sseConnected: false,
 };
@@ -60,6 +75,9 @@ const sseStatusPill = byId<HTMLSpanElement>('sseStatusPill');
 const sseStatusText = byId<HTMLSpanElement>('sseStatusText');
 const sessionSelect = byId<HTMLSelectElement>('sessionSelect');
 const authTokenInput = byId<HTMLInputElement>('authTokenInput');
+const btnToggleToken = byId<HTMLButtonElement>('btnToggleToken');
+const btnLangJa = byId<HTMLButtonElement>('btnLangJa');
+const btnLangEn = byId<HTMLButtonElement>('btnLangEn');
 const sessionCountBadge = byId<HTMLSpanElement>('sessionCountBadge');
 const sessionsGrid = byId<HTMLDivElement>('sessionsGrid');
 const commandStatusBadge = byId<HTMLSpanElement>('commandStatusBadge');
@@ -73,6 +91,7 @@ const snapshotTableBody = byId<HTMLTableSectionElement>('snapshotTableBody');
 const previewMeta = byId<HTMLSpanElement>('previewMeta');
 const previewFrame = byId<HTMLDivElement>('previewFrame');
 const commandOutputPre = byId<HTMLPreElement>('commandOutputPre');
+const btnDownloadPreview = byId<HTMLButtonElement>('btnDownloadPreview');
 const btnCopyJson = byId<HTMLButtonElement>('btnCopyJson');
 const workflowCountBadge = byId<HTMLSpanElement>('workflowCountBadge');
 const workflowsList = byId<HTMLDivElement>('workflowsList');
@@ -81,19 +100,46 @@ const workflowNameInput = byId<HTMLInputElement>('workflowNameInput');
 const workflowDescInput = byId<HTMLInputElement>('workflowDescInput');
 const workflowStepsInput = byId<HTMLTextAreaElement>('workflowStepsInput');
 const workflowFormMsg = byId<HTMLSpanElement>('workflowFormMsg');
+const traceFilterInput = byId<HTMLInputElement>('traceFilterInput');
+const traceStatusButtons = Array.from(
+  document.querySelectorAll<HTMLButtonElement>('[data-trace-status]'),
+);
 const traceCountBadge = byId<HTMLSpanElement>('traceCountBadge');
 const tracesTableBody = byId<HTMLTableSectionElement>('tracesTableBody');
 
 authTokenInput.value = state.authToken;
 
+function renderLangButtons(): void {
+  btnLangJa.classList.toggle('is-active', state.locale === 'ja');
+  btnLangEn.classList.toggle('is-active', state.locale === 'en');
+  btnToggleToken.title =
+    authTokenInput.type === 'password'
+      ? t(state.locale, 'toggleTokenShow')
+      : t(state.locale, 'toggleTokenHide');
+}
+
+function setLocale(next: Locale): void {
+  state.locale = next;
+  saveStoredLocale(next, storageRef);
+  applyI18nToDom(next);
+  renderLangButtons();
+  renderStatusHeader();
+  renderSessions();
+  renderSnapshotElements();
+  renderWorkflows();
+  renderTraces();
+}
+
 function renderStatusHeader(): void {
   serverStatusPill.className = `pill ${state.serverConnected ? 'pill-ok' : 'pill-warn'}`;
   serverStatusText.textContent = state.serverConnected
-    ? `Bridge Online (${state.sessions.length} session${state.sessions.length === 1 ? '' : 's'})`
-    : 'Bridge Waiting';
+    ? t(state.locale, 'statusOnline', { count: state.sessions.length })
+    : t(state.locale, 'statusWaiting');
 
   sseStatusPill.className = `pill ${state.sseConnected ? 'pill-ok' : 'pill-warn'}`;
-  sseStatusText.textContent = state.sseConnected ? 'SSE: Live' : 'SSE: Polling';
+  sseStatusText.textContent = state.sseConnected
+    ? t(state.locale, 'sseLive')
+    : t(state.locale, 'ssePolling');
 }
 
 function renderSessions(): void {
@@ -101,7 +147,7 @@ function renderSessions(): void {
   sessionSelect.replaceChildren();
   const autoOpt = document.createElement('option');
   autoOpt.value = '';
-  autoOpt.textContent = 'auto (default)';
+  autoOpt.textContent = t(state.locale, 'sessionAuto');
   sessionSelect.appendChild(autoOpt);
 
   for (const session of state.sessions) {
@@ -115,20 +161,29 @@ function renderSessions(): void {
     : '';
   state.selectedSessionId = sessionSelect.value;
 
-  sessionCountBadge.textContent = `${state.sessions.length} active`;
+  sessionCountBadge.textContent = t(state.locale, 'badgeActiveCount', {
+    count: state.sessions.length,
+  });
   sessionsGrid.replaceChildren();
 
   if (state.sessions.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = 'Waiting for Chrome extension connection…';
+    empty.textContent = t(state.locale, 'emptySessions');
     sessionsGrid.appendChild(empty);
     return;
   }
 
+  const fragment = document.createDocumentFragment();
   for (const session of state.sessions) {
+    const isSelected = state.selectedSessionId === session.sessionId;
     const card = document.createElement('article');
-    card.className = `session-card${session.active ? ' is-active' : ''}`;
+    card.className = `session-card${session.active ? ' is-active' : ''}${isSelected ? ' is-selected' : ''}`;
+    card.addEventListener('click', () => {
+      state.selectedSessionId = isSelected ? '' : session.sessionId;
+      sessionSelect.value = state.selectedSessionId;
+      renderSessions();
+    });
 
     const head = document.createElement('div');
     head.className = 'session-card-head';
@@ -138,8 +193,15 @@ function renderSessions(): void {
     title.textContent = session.profile || 'default';
 
     const badge = document.createElement('span');
-    badge.className = `badge ${session.active ? 'badge-ok' : 'badge-muted'}`;
-    badge.textContent = session.active ? 'Active Group' : 'Connected';
+    if (isSelected) {
+      badge.className = 'badge badge-ok';
+      badge.textContent = t(state.locale, 'sessionSelected');
+    } else {
+      badge.className = `badge ${session.active ? 'badge-ok' : 'badge-muted'}`;
+      badge.textContent = session.active
+        ? t(state.locale, 'sessionActiveGroup')
+        : t(state.locale, 'sessionConnected');
+    }
 
     head.append(title, badge);
 
@@ -147,10 +209,10 @@ function renderSessions(): void {
     meta.className = 'session-meta';
 
     const rows: Array<[string, string]> = [
-      ['Session ID', session.sessionId],
-      ['Version', session.version ?? 'v2.0'],
-      ['Uptime', formatUptime(session.connectedAt)],
-      ['Last Seen', formatTraceTime(session.lastSeenAt)],
+      [t(state.locale, 'metaSessionId'), session.sessionId],
+      [t(state.locale, 'metaVersion'), session.version ?? 'v2.0'],
+      [t(state.locale, 'metaUptime'), formatUptime(session.connectedAt)],
+      [t(state.locale, 'metaLastSeen'), formatTraceTime(session.lastSeenAt)],
     ];
 
     for (const [label, value] of rows) {
@@ -164,28 +226,42 @@ function renderSessions(): void {
     }
 
     card.append(head, meta);
-    sessionsGrid.appendChild(card);
+    fragment.appendChild(card);
   }
+  sessionsGrid.appendChild(fragment);
 }
 
 function renderTraces(): void {
-  traceCountBadge.textContent = `${state.traces.length} trace${state.traces.length === 1 ? '' : 's'}`;
+  const total = state.traces.length;
+  const filtered = filterTraces(state.traces, state.traceFilter, state.traceStatusFilter);
+  const isFiltered = state.traceFilter.trim().length > 0 || state.traceStatusFilter !== 'all';
+
+  traceCountBadge.textContent = isFiltered
+    ? t(state.locale, 'badgeTracesFiltered', { filtered: filtered.length, total })
+    : t(state.locale, 'badgeTracesCount', { count: total });
   tracesTableBody.replaceChildren();
 
-  if (state.traces.length === 0) {
+  if (filtered.length === 0) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
     td.colSpan = 5;
     td.className = 'empty-cell';
-    td.textContent = 'No command traces recorded yet';
+    td.textContent =
+      total === 0 ? t(state.locale, 'emptyTraces') : t(state.locale, 'emptyTracesFilter');
     tr.appendChild(td);
     tracesTableBody.appendChild(tr);
     return;
   }
 
   const fragment = document.createDocumentFragment();
-  for (const trace of state.traces) {
+  for (const trace of filtered) {
     const tr = document.createElement('tr');
+    tr.className = 'trace-row-clickable';
+    tr.addEventListener('click', () => {
+      customActionInput.value = trace.action;
+      applyCommandTemplateIfDefault(trace.action);
+      customActionInput.focus();
+    });
 
     const timeTd = document.createElement('td');
     timeTd.className = 'mono';
@@ -224,8 +300,8 @@ function renderSnapshotElements(): void {
   const filtered = filterSnapshotElements(state.snapshotElements, state.snapshotFilter);
   snapshotCount.textContent =
     state.snapshotFilter.trim().length > 0
-      ? `${filtered.length} / ${total} elements`
-      : `${total} element${total === 1 ? '' : 's'}`;
+      ? t(state.locale, 'countElementsFiltered', { filtered: filtered.length, total })
+      : t(state.locale, 'countElements', { count: total });
   snapshotTableBody.replaceChildren();
 
   if (filtered.length === 0) {
@@ -234,9 +310,7 @@ function renderSnapshotElements(): void {
     td.colSpan = 4;
     td.className = 'empty-cell';
     td.textContent =
-      total === 0
-        ? 'No interactive snapshot elements in latest result'
-        : 'No matching elements for current filter';
+      total === 0 ? t(state.locale, 'emptySnapshotNone') : t(state.locale, 'emptySnapshotFilter');
     tr.appendChild(td);
     snapshotTableBody.appendChild(tr);
     return;
@@ -264,7 +338,7 @@ function renderSnapshotElements(): void {
     const clickBtn = document.createElement('button');
     clickBtn.type = 'button';
     clickBtn.className = 'btn btn-sm btn-primary';
-    clickBtn.textContent = `Click ${el.ref}`;
+    clickBtn.textContent = t(state.locale, 'btnClickRef', { ref: el.ref });
     clickBtn.addEventListener('click', () => {
       void executeStudioCommand('click', { ref: el.ref });
     });
@@ -282,11 +356,11 @@ function renderCommandOutput(
   ok: boolean,
   durationMs?: number,
 ): void {
-  const durationSuffix = typeof durationMs === 'number' ? ` (${formatDuration(durationMs)})` : '';
+  const duration = typeof durationMs === 'number' ? ` (${formatDuration(durationMs)})` : '';
   commandStatusBadge.className = `badge ${ok ? 'badge-ok' : 'badge-err'}`;
   commandStatusBadge.textContent = ok
-    ? `${action} • OK${durationSuffix}`
-    : `${action} • Failed${durationSuffix}`;
+    ? t(state.locale, 'statusOk', { action, duration })
+    : t(state.locale, 'statusFailed', { action, duration });
   commandOutputPre.textContent = JSON.stringify(payload, null, 2);
 
   const resultRecord =
@@ -302,6 +376,8 @@ function renderCommandOutput(
 
     const imgUrl = extractImageDataUrl(resultRecord);
     if (imgUrl) {
+      state.latestPreviewUrl = imgUrl;
+      btnDownloadPreview.hidden = false;
       previewFrame.replaceChildren();
       const img = document.createElement('img');
       img.src = imgUrl;
@@ -317,7 +393,7 @@ async function executeStudioCommand(
   params: Record<string, unknown>,
 ): Promise<void> {
   commandStatusBadge.className = 'badge';
-  commandStatusBadge.textContent = `Running ${action}…`;
+  commandStatusBadge.textContent = t(state.locale, 'statusRunning', { action });
   const startedAt = performance.now();
 
   try {
@@ -332,17 +408,20 @@ async function executeStudioCommand(
 }
 
 function renderWorkflows(): void {
-  workflowCountBadge.textContent = `${state.workflows.length} saved`;
+  workflowCountBadge.textContent = t(state.locale, 'badgeSavedCount', {
+    count: state.workflows.length,
+  });
   workflowsList.replaceChildren();
 
   if (state.workflows.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = 'No saved workflows yet';
+    empty.textContent = t(state.locale, 'emptyWorkflows');
     workflowsList.appendChild(empty);
     return;
   }
 
+  const fragment = document.createDocumentFragment();
   for (const wf of state.workflows) {
     const card = document.createElement('div');
     card.className = 'workflow-card';
@@ -355,7 +434,7 @@ function renderWorkflows(): void {
     name.textContent = wf.name;
     const count = document.createElement('span');
     count.className = 'muted';
-    count.textContent = ` • ${wf.steps.length} step${wf.steps.length === 1 ? '' : 's'}`;
+    count.textContent = t(state.locale, 'workflowStepsCount', { count: wf.steps.length });
     info.append(name, count);
 
     const actions = document.createElement('div');
@@ -364,25 +443,31 @@ function renderWorkflows(): void {
     const runBtn = document.createElement('button');
     runBtn.type = 'button';
     runBtn.className = 'btn btn-sm btn-primary';
-    runBtn.textContent = 'Run';
+    runBtn.textContent = t(state.locale, 'btnRun');
     runBtn.addEventListener('click', async () => {
       commandStatusBadge.className = 'badge';
-      commandStatusBadge.textContent = `Running workflow ${wf.name}…`;
+      commandStatusBadge.textContent = t(state.locale, 'statusRunningWorkflow', { name: wf.name });
+      const startedAt = performance.now();
       try {
         const res = await api.runWorkflow(wf.id, {
           ...(state.selectedSessionId ? { sessionId: state.selectedSessionId } : {}),
         });
-        renderCommandOutput(`workflow:${wf.name}`, res, res.success);
+        renderCommandOutput(`workflow:${wf.name}`, res, res.success, performance.now() - startedAt);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        renderCommandOutput(`workflow:${wf.name}`, { error: message }, false);
+        renderCommandOutput(
+          `workflow:${wf.name}`,
+          { error: message },
+          false,
+          performance.now() - startedAt,
+        );
       }
     });
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'btn btn-sm btn-danger';
-    delBtn.textContent = 'Delete';
+    delBtn.textContent = t(state.locale, 'btnDelete');
     delBtn.addEventListener('click', async () => {
       try {
         await api.deleteWorkflow(wf.id);
@@ -403,7 +488,19 @@ function renderWorkflows(): void {
       card.appendChild(desc);
     }
 
-    workflowsList.appendChild(card);
+    fragment.appendChild(card);
+  }
+  workflowsList.appendChild(fragment);
+}
+
+const templateValues = new Set(Object.values(COMMAND_PARAM_TEMPLATES));
+
+function applyCommandTemplateIfDefault(action: string): void {
+  const tpl = COMMAND_PARAM_TEMPLATES[action.trim()];
+  if (!tpl) return;
+  const current = customParamsInput.value.trim();
+  if (!current || templateValues.has(current)) {
+    customParamsInput.value = tpl;
   }
 }
 
@@ -502,18 +599,24 @@ function connectSse(): void {
   });
 }
 
+btnLangJa.addEventListener('click', () => setLocale('ja'));
+btnLangEn.addEventListener('click', () => setLocale('en'));
+
+btnToggleToken.addEventListener('click', () => {
+  authTokenInput.type = authTokenInput.type === 'password' ? 'text' : 'password';
+  renderLangButtons();
+});
+
 sessionSelect.addEventListener('change', () => {
   state.selectedSessionId = sessionSelect.value;
+  renderSessions();
 });
 
 let authReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 authTokenInput.addEventListener('input', () => {
   state.authToken = authTokenInput.value;
-  saveStoredAuthToken(
-    state.authToken,
-    typeof localStorage !== 'undefined' ? localStorage : undefined,
-  );
+  saveStoredAuthToken(state.authToken, storageRef);
   if (authReconnectTimer) {
     clearTimeout(authReconnectTimer);
   }
@@ -541,9 +644,46 @@ navigateUrlInput.addEventListener('keydown', (ev) => {
   }
 });
 
+customActionInput.addEventListener('change', () => {
+  applyCommandTemplateIfDefault(customActionInput.value);
+});
+
 snapshotFilterInput.addEventListener('input', () => {
   state.snapshotFilter = snapshotFilterInput.value;
   renderSnapshotElements();
+});
+
+snapshotFilterInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && snapshotFilterInput.value) {
+    snapshotFilterInput.value = '';
+    state.snapshotFilter = '';
+    renderSnapshotElements();
+  }
+});
+
+traceFilterInput.addEventListener('input', () => {
+  state.traceFilter = traceFilterInput.value;
+  renderTraces();
+});
+
+for (const btn of traceStatusButtons) {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.traceStatus as TraceStatusFilter | undefined;
+    if (!next) return;
+    state.traceStatusFilter = next;
+    for (const b of traceStatusButtons) {
+      b.classList.toggle('is-active', b === btn);
+    }
+    renderTraces();
+  });
+}
+
+btnDownloadPreview.addEventListener('click', () => {
+  if (!state.latestPreviewUrl) return;
+  const link = document.createElement('a');
+  link.href = state.latestPreviewUrl;
+  link.download = `antigravity-capture-${Date.now()}.png`;
+  link.click();
 });
 
 btnCopyJson.addEventListener('click', async () => {
@@ -551,10 +691,9 @@ btnCopyJson.addEventListener('click', async () => {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
-    const prev = btnCopyJson.textContent;
-    btnCopyJson.textContent = 'Copied!';
+    btnCopyJson.textContent = t(state.locale, 'btnCopied');
     setTimeout(() => {
-      btnCopyJson.textContent = prev ?? 'Copy JSON';
+      btnCopyJson.textContent = t(state.locale, 'btnCopyJson');
     }, 1500);
   } catch {
     // Ignore clipboard permission errors
@@ -594,6 +733,13 @@ customCommandForm.addEventListener('submit', (ev) => {
   }
 });
 
+workflowStepsInput.addEventListener('keydown', (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+    ev.preventDefault();
+    createWorkflowForm.requestSubmit();
+  }
+});
+
 createWorkflowForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   workflowFormMsg.textContent = '';
@@ -611,13 +757,16 @@ createWorkflowForm.addEventListener('submit', async (ev) => {
     });
     workflowNameInput.value = '';
     workflowDescInput.value = '';
-    workflowFormMsg.textContent = 'Workflow saved';
+    workflowFormMsg.textContent = t(state.locale, 'msgWorkflowSaved');
     await refreshWorkflows();
   } catch (err) {
     workflowFormMsg.textContent = err instanceof Error ? err.message : String(err);
   }
 });
 
+applyI18nToDom(state.locale);
+renderLangButtons();
+renderStatusHeader();
 void refreshSnapshotPolling();
 void refreshWorkflows();
 connectSse();

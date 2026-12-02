@@ -191,6 +191,41 @@ export function filterSnapshotElements(
   });
 }
 
+export type TraceStatusFilter = 'all' | 'ok' | 'err';
+
+export function filterTraces(
+  traces: TraceEntry[],
+  query: string,
+  statusFilter: TraceStatusFilter = 'all',
+): TraceEntry[] {
+  const q = query.trim().toLowerCase();
+  return traces.filter((trace) => {
+    if (statusFilter === 'ok' && !trace.success) return false;
+    if (statusFilter === 'err' && trace.success) return false;
+    if (!q) return true;
+    const haystack = `${trace.action} ${trace.sessionId} ${trace.error ?? ''}`.toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+export const COMMAND_PARAM_TEMPLATES: Record<string, string> = {
+  get_url: '{}',
+  navigate: '{"url": "https://example.com"}',
+  snapshot: '{"interactiveOnly": true, "overlay": true}',
+  click: '{"ref": "@e1"}',
+  type: '{"ref": "@e1", "text": "hello"}',
+  screenshot: '{"fullPage": false}',
+  evaluate: '{"code": "document.title"}',
+  wait: '{"selector": "body", "timeout": 5000}',
+  scroll: '{"direction": "down", "amount": 500}',
+  press_key: '{"key": "Enter"}',
+  hover: '{"ref": "@e1"}',
+  select_option: '{"ref": "@e1", "value": ""}',
+  get_console_logs: '{}',
+  get_network_logs: '{}',
+  clear_marks: '{}',
+};
+
 export function prependTrace(traces: TraceEntry[], next: TraceEntry, maxSize = 100): TraceEntry[] {
   const filtered = traces.filter((t) => t.id !== next.id);
   return [next, ...filtered].slice(0, maxSize);

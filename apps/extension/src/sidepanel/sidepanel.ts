@@ -1,4 +1,11 @@
 import type { CommandFeedItem, ExportFormat, RecordedStep } from '../recorder/types.js';
+import {
+  applyI18nToDom,
+  detectDefaultLocale,
+  type Locale,
+  t,
+  UI_LOCALE_STORAGE_KEY,
+} from '../shared/i18n.js';
 
 interface StatusPayload {
   connected?: boolean;
@@ -32,6 +39,7 @@ function $<T extends Element>(selector: string): T {
   return el;
 }
 
+const langToggleBtn = $<HTMLButtonElement>('#langToggleBtn');
 const statusPill = $<HTMLDivElement>('#statusPill');
 const statusText = $<HTMLSpanElement>('#statusText');
 const profileMeta = $<HTMLSpanElement>('#profileMeta');
@@ -65,7 +73,27 @@ const btnRunQuick = $<HTMLButtonElement>('#btnRunQuick');
 const runnerStatus = $<HTMLSpanElement>('#runnerStatus');
 const runnerOutput = $<HTMLPreElement>('#runnerOutput');
 
+let currentLocale: Locale = detectDefaultLocale(
+  typeof navigator !== 'undefined' ? navigator.language : undefined,
+);
+let lastStatus: StatusPayload | undefined;
+let lastFeedHistory: CommandFeedItem[] = [];
+let lastRecorderState: RecorderPayload | undefined;
 let currentSteps: RecordedStep[] = [];
+
+function applyLocale(locale: Locale): void {
+  currentLocale = locale;
+  applyI18nToDom(locale);
+  langToggleBtn.textContent = locale === 'ja' ? 'EN' : '日本語';
+  syncRunnerInputs();
+  if (lastStatus) {
+    updateStatusUI(lastStatus);
+  }
+  renderCommandFeed(lastFeedHistory);
+  if (lastRecorderState) {
+    renderRecorderState(lastRecorderState);
+  }
+}
 
 function formatTime(ts: number): string {
   const d = new Date(ts);
@@ -88,25 +116,34 @@ function describeStep(step: RecordedStep): string {
 }
 
 function updateStatusUI(status?: StatusPayload): void {
+  lastStatus = status;
   const connected = Boolean(status?.connected);
   statusPill.className = `status-pill ${connected ? 'connected' : 'disconnected'}`;
-  statusText.textContent = connected ? '接続中' : '未接続';
-  profileMeta.textContent = `Profile: ${status?.profileName || 'default'}`;
-  sessionMeta.textContent = `Session: ${status?.sessionId ? status.sessionId.slice(0, 16) : '-'}`;
+  statusText.textContent = connected
+    ? t(currentLocale, 'statusConnected')
+    : t(currentLocale, 'statusDisconnected');
+  profileMeta.textContent = t(currentLocale, 'metaProfile', {
+    name: status?.profileName || 'default',
+  });
+  sessionMeta.textContent = t(currentLocale, 'metaSession', {
+    id: status?.sessionId ? status.sessionId.slice(0, 16) : '-',
+  });
 }
 
 function renderCommandFeed(history: CommandFeedItem[]): void {
+  lastFeedHistory = history;
   feedCount.textContent = String(history.length);
   feedList.replaceChildren();
 
   if (history.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'empty-state';
-    empty.textContent = '実行されたコマンドはここに表示されます';
+    empty.textContent = t(currentLocale, 'emptyFeed');
     feedList.appendChild(empty);
     return;
   }
 
+  const fragment = document.createDocumentFragment();
   for (const item of history) {
     const li = document.createElement('li');
     li.className = 'feed-item';
@@ -131,8 +168,9 @@ function renderCommandFeed(history: CommandFeedItem[]): void {
     meta.textContent = `${formatTime(item.timestamp)} · ${item.source ?? 'ws'}${item.error ? ` · ${item.error}` : ''}`;
 
     li.append(top, meta);
-    feedList.appendChild(li);
+    fragment.appendChild(li);
   }
+  feedList.appendChild(fragment);
 }
 
 function refreshExportPreview(): void {
@@ -150,6 +188,7 @@ function refreshExportPreview(): void {
 }
 
 function renderRecorderState(state?: RecorderPayload): void {
+  lastRecorderState = state;
   const isRecording = Boolean(state?.isRecording);
   currentSteps = Array.isArray(state?.steps) ? state.steps : [];
 
@@ -163,9 +202,10 @@ function renderRecorderState(state?: RecorderPayload): void {
   if (currentSteps.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'empty-state';
-    empty.textContent = '「Record」を押してブラウザ操作を記録してください';
+    empty.textContent = t(currentLocale, 'emptySteps');
     stepList.appendChild(empty);
   } else {
+    const fragment = document.createDocumentFragment();
     currentSteps.forEach((step, idx) => {
       const li = document.createElement('li');
       li.className = 'step-item';
@@ -188,8 +228,9 @@ function renderRecorderState(state?: RecorderPayload): void {
       detail.textContent = describeStep(step);
 
       li.append(top, detail);
-      stepList.appendChild(li);
+      fragment.appendChild(li);
     });
+    stepList.appendChild(fragment);
   }
 
   refreshExportPreview();
@@ -208,20 +249,35 @@ function switchTab(tabName: string): void {
 
 function syncRunnerInputs(): void {
   const action = runnerActionSelect.value;
-  if (action === 'snapshot') {
+  if (action === 'snapshot' || action === 'get_url' || action === 'screenshot') {
     runnerInputGroup.style.display = 'none';
   } else if (action === 'navigate') {
     runnerInputGroup.style.display = 'flex';
-    runnerInputLabel.textContent = 'Target URL';
+    runnerInputLabel.textContent = t(currentLocale, 'labelTargetUrl');
     runnerInput.placeholder = 'https://example.com';
     if (!runnerInput.value.trim()) {
       runnerInput.value = 'https://example.com';
     }
+  } else if (action === 'click') {
+    runnerInputGroup.style.display = 'flex';
+    runnerInputLabel.textContent = t(currentLocale, 'labelClickRef');
+    runnerInput.placeholder = t(currentLocale, 'placeholderClickRef');
+    if (
+      !runnerInput.value.trim() ||
+      runnerInput.value.trim().startsWith('http') ||
+      runnerInput.value.trim() === 'document.title'
+    ) {
+      runnerInput.value = '@e1';
+    }
   } else {
     runnerInputGroup.style.display = 'flex';
-    runnerInputLabel.textContent = 'JavaScript Expression';
+    runnerInputLabel.textContent = t(currentLocale, 'labelJsExpr');
     runnerInput.placeholder = 'document.title';
-    if (!runnerInput.value.trim() || runnerInput.value.trim().startsWith('http')) {
+    if (
+      !runnerInput.value.trim() ||
+      runnerInput.value.trim().startsWith('http') ||
+      runnerInput.value.trim().startsWith('@e')
+    ) {
       runnerInput.value = 'document.title';
     }
   }
@@ -244,6 +300,52 @@ function runBridgeCommand(
   );
 }
 
+function executeQuickRunner(): void {
+  const action = runnerActionSelect.value;
+  const rawInput = runnerInput.value.trim();
+
+  let params: Record<string, unknown> = {};
+  if (action === 'navigate') {
+    if (!rawInput) {
+      runnerOutput.textContent = t(currentLocale, 'errEnterUrl');
+      return;
+    }
+    params = { url: rawInput };
+  } else if (action === 'snapshot') {
+    params = { interactiveOnly: true, markOverlay: false };
+  } else if (action === 'screenshot') {
+    params = { fullPage: false };
+  } else if (action === 'click') {
+    if (!rawInput) {
+      runnerOutput.textContent = t(currentLocale, 'errEnterTarget');
+      return;
+    }
+    params = rawInput.startsWith('@') ? { ref: rawInput } : { selector: rawInput };
+  } else if (action === 'evaluate') {
+    if (!rawInput) {
+      runnerOutput.textContent = t(currentLocale, 'errEnterJs');
+      return;
+    }
+    params = { code: rawInput };
+  }
+
+  btnRunQuick.disabled = true;
+  runnerStatus.textContent = t(currentLocale, 'statusRunning');
+
+  runBridgeCommand(action, params, (res) => {
+    btnRunQuick.disabled = false;
+    runnerStatus.textContent =
+      res.success === false ? t(currentLocale, 'statusFailed') : t(currentLocale, 'statusSuccess');
+    runnerOutput.textContent = JSON.stringify(res, null, 2);
+  });
+}
+
+langToggleBtn.addEventListener('click', () => {
+  const next: Locale = currentLocale === 'ja' ? 'en' : 'ja';
+  applyLocale(next);
+  void chrome.storage.local.set({ [UI_LOCALE_STORAGE_KEY]: next });
+});
+
 for (const btn of tabButtons) {
   btn.addEventListener('click', () => {
     if (btn.dataset.tab) {
@@ -254,13 +356,17 @@ for (const btn of tabButtons) {
 
 btnSnapOverlay.addEventListener('click', () => {
   btnSnapOverlay.disabled = true;
-  feedFeedback.textContent = 'Capturing AI Snapshot...';
+  feedFeedback.textContent = t(currentLocale, 'feedbackCapturing');
   runBridgeCommand('snapshot', { interactiveOnly: true, markOverlay: true }, (res) => {
     btnSnapOverlay.disabled = false;
     if (res.success === false) {
-      feedFeedback.textContent = `Snapshot failed: ${String(res.error ?? 'Unknown error')}`;
+      feedFeedback.textContent = t(currentLocale, 'feedbackSnapFailed', {
+        error: String(res.error ?? 'Unknown error'),
+      });
     } else {
-      feedFeedback.textContent = `Snapshot captured (${String(res.count ?? 0)} refs marked)`;
+      feedFeedback.textContent = t(currentLocale, 'feedbackSnapOk', {
+        count: String(res.count ?? 0),
+      });
     }
   });
 });
@@ -271,8 +377,10 @@ btnClearMarks.addEventListener('click', () => {
     btnClearMarks.disabled = false;
     feedFeedback.textContent =
       res.success === false
-        ? `Clear failed: ${String(res.error ?? 'Unknown error')}`
-        : 'Overlay marks cleared';
+        ? t(currentLocale, 'feedbackClearFailed', {
+            error: String(res.error ?? 'Unknown error'),
+          })
+        : t(currentLocale, 'feedbackClearOk');
   });
 });
 
@@ -318,7 +426,7 @@ btnCopyCode.addEventListener('click', () => {
   const text = exportPreview.value;
   if (!text) return;
   void navigator.clipboard.writeText(text).then(() => {
-    copyStatus.textContent = 'Copied!';
+    copyStatus.textContent = t(currentLocale, 'copied');
     setTimeout(() => {
       copyStatus.textContent = '';
     }, 1800);
@@ -326,36 +434,13 @@ btnCopyCode.addEventListener('click', () => {
 });
 
 runnerActionSelect.addEventListener('change', syncRunnerInputs);
+btnRunQuick.addEventListener('click', executeQuickRunner);
 
-btnRunQuick.addEventListener('click', () => {
-  const action = runnerActionSelect.value;
-  const rawInput = runnerInput.value.trim();
-
-  let params: Record<string, unknown> = {};
-  if (action === 'navigate') {
-    if (!rawInput) {
-      runnerOutput.textContent = 'Please enter a URL.';
-      return;
-    }
-    params = { url: rawInput };
-  } else if (action === 'snapshot') {
-    params = { interactiveOnly: true, markOverlay: false };
-  } else if (action === 'evaluate') {
-    if (!rawInput) {
-      runnerOutput.textContent = 'Please enter JavaScript code.';
-      return;
-    }
-    params = { code: rawInput };
+runnerInput.addEventListener('keydown', (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+    ev.preventDefault();
+    executeQuickRunner();
   }
-
-  btnRunQuick.disabled = true;
-  runnerStatus.textContent = 'Running...';
-
-  runBridgeCommand(action, params, (res) => {
-    btnRunQuick.disabled = false;
-    runnerStatus.textContent = res.success === false ? 'Failed' : 'Success';
-    runnerOutput.textContent = JSON.stringify(res, null, 2);
-  });
 });
 
 chrome.runtime.onMessage.addListener(
@@ -378,8 +463,22 @@ chrome.runtime.onMessage.addListener(
   },
 );
 
-function init(): void {
-  syncRunnerInputs();
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') return;
+  const next = changes[UI_LOCALE_STORAGE_KEY]?.newValue;
+  if (next === 'ja' || next === 'en') {
+    applyLocale(next);
+  }
+});
+
+async function init(): Promise<void> {
+  try {
+    const stored = await chrome.storage.local.get({ [UI_LOCALE_STORAGE_KEY]: '' });
+    const saved = stored[UI_LOCALE_STORAGE_KEY];
+    applyLocale(saved === 'ja' || saved === 'en' ? saved : currentLocale);
+  } catch {
+    applyLocale(currentLocale);
+  }
 
   chrome.runtime.sendMessage({ type: 'get_status' }, (response: StatusPayload | undefined) => {
     if (!chrome.runtime.lastError) {
@@ -406,4 +505,4 @@ function init(): void {
   );
 }
 
-init();
+void init();

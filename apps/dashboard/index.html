@@ -24,8 +24,8 @@
           </svg>
         </div>
         <div>
-          <h1>Antigravity Control Center</h1>
-          <p class="subtitle">Chrome Bridge v2.0 • Real-Time Browser Automation</p>
+          <h1 data-i18n="appTitle">Antigravity Control Center</h1>
+          <p class="subtitle" data-i18n="appSubtitle">Chrome Bridge v2.1 • Real-Time Browser Automation</p>
         </div>
       </div>
 
@@ -33,32 +33,49 @@
         <div class="status-pills">
           <span id="serverStatusPill" class="pill pill-muted">
             <span class="dot"></span>
-            <span id="serverStatusText">Checking…</span>
+            <span id="serverStatusText" data-i18n="statusChecking">Checking…</span>
           </span>
           <span id="sseStatusPill" class="pill pill-muted">
             <span class="dot"></span>
-            <span id="sseStatusText">SSE: Connecting</span>
+            <span id="sseStatusText" data-i18n="sseConnecting">SSE: Connecting</span>
           </span>
         </div>
 
         <label class="control-field">
-          <span>Session</span>
+          <span data-i18n="labelSession">Session</span>
           <select id="sessionSelect" aria-label="Target Session">
-            <option value="">auto (default)</option>
+            <option value="" data-i18n="sessionAuto">auto (default)</option>
           </select>
         </label>
 
         <label class="control-field">
-          <span>Auth Token</span>
-          <input
-            id="authTokenInput"
-            type="password"
-            placeholder="Optional Bearer token"
-            autocomplete="off"
-          />
+          <span data-i18n="labelAuthToken">Auth Token</span>
+          <span class="token-input-wrap">
+            <input
+              id="authTokenInput"
+              type="password"
+              placeholder="Optional Bearer token"
+              data-i18n-placeholder="placeholderAuthToken"
+              autocomplete="off"
+            />
+            <button
+              id="btnToggleToken"
+              class="btn-icon-inline"
+              type="button"
+              aria-label="Toggle token visibility"
+              title="Show token"
+            >
+              👁
+            </button>
+          </span>
         </label>
 
-        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank" rel="noreferrer">API Docs</a>
+        <fieldset class="lang-switch" aria-label="Language">
+          <button id="btnLangJa" class="lang-btn" type="button" data-lang="ja">日本語</button>
+          <button id="btnLangEn" class="lang-btn" type="button" data-lang="en">EN</button>
+        </fieldset>
+
+        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank" rel="noreferrer" data-i18n="btnApiDocs">API Docs</a>
       </div>
     </header>
 
@@ -67,13 +84,13 @@
       <section class="panel panel-sessions">
         <div class="panel-header">
           <div>
-            <h2>Connected Browser Profiles</h2>
-            <p class="panel-subtitle">Live Chrome extension sessions over WebSocket</p>
+            <h2 data-i18n="panelSessionsTitle">Connected Browser Profiles</h2>
+            <p class="panel-subtitle" data-i18n="panelSessionsSubtitle">Live Chrome extension sessions over WebSocket</p>
           </div>
           <span id="sessionCountBadge" class="badge">0 active</span>
         </div>
         <div id="sessionsGrid" class="sessions-grid">
-          <div class="empty-state">Waiting for Chrome extension connection…</div>
+          <div class="empty-state" data-i18n="emptySessions">Waiting for Chrome extension connection…</div>
         </div>
       </section>
 
@@ -81,10 +98,10 @@
       <section class="panel panel-studio">
         <div class="panel-header">
           <div>
-            <h2>Interactive Command &amp; AI Snapshot Studio</h2>
-            <p class="panel-subtitle">Run quick commands, inspect @eN refs, and preview screenshots</p>
+            <h2 data-i18n="panelStudioTitle">Interactive Command &amp; AI Snapshot Studio</h2>
+            <p class="panel-subtitle" data-i18n="panelStudioSubtitle">Run quick commands, inspect @eN refs, and preview screenshots</p>
           </div>
-          <span id="commandStatusBadge" class="badge badge-muted">Idle</span>
+          <span id="commandStatusBadge" class="badge badge-muted" data-i18n="statusIdle">Idle</span>
         </div>
 
         <div class="quick-actions">
@@ -96,41 +113,67 @@
               placeholder="https://example.com"
               aria-label="Navigate URL"
             />
-            <button id="btnNavigate" class="btn btn-primary" type="button">Navigate</button>
+            <button id="btnNavigate" class="btn btn-primary" type="button" data-i18n="btnNavigate">Navigate</button>
           </div>
           <div class="action-buttons">
-            <button id="btnSnapshotOverlay" class="btn btn-accent" type="button">AI Snapshot (Overlay)</button>
-            <button id="btnScreenshotViewport" class="btn btn-secondary" type="button">Screenshot (Viewport)</button>
-            <button id="btnScreenshotFull" class="btn btn-secondary" type="button">Screenshot (Full Page)</button>
-            <button id="btnConsoleLogs" class="btn btn-secondary" type="button">Console Logs</button>
-            <button id="btnNetworkLogs" class="btn btn-secondary" type="button">Network Logs</button>
+            <button id="btnSnapshotOverlay" class="btn btn-accent" type="button" data-i18n="btnSnapshotOverlay">AI Snapshot (Overlay)</button>
+            <button id="btnScreenshotViewport" class="btn btn-secondary" type="button" data-i18n="btnScreenshotViewport">Screenshot (Viewport)</button>
+            <button id="btnScreenshotFull" class="btn btn-secondary" type="button" data-i18n="btnScreenshotFull">Screenshot (Full Page)</button>
+            <button id="btnConsoleLogs" class="btn btn-secondary" type="button" data-i18n="btnConsoleLogs">Console Logs</button>
+            <button id="btnNetworkLogs" class="btn btn-secondary" type="button" data-i18n="btnNetworkLogs">Network Logs</button>
           </div>
         </div>
 
         <form id="customCommandForm" class="custom-command-form">
           <div class="form-row">
             <label class="field-group">
-              <span>Action</span>
-              <input id="customActionInput" type="text" value="get_url" placeholder="e.g. click, snapshot, evaluate" required />
+              <span data-i18n="labelAction">Action</span>
+              <input
+                id="customActionInput"
+                type="text"
+                list="commandActionList"
+                value="get_url"
+                placeholder="e.g. click, snapshot, evaluate"
+                data-i18n-placeholder="placeholderAction"
+                required
+              />
+              <datalist id="commandActionList">
+                <option value="get_url"></option>
+                <option value="navigate"></option>
+                <option value="snapshot"></option>
+                <option value="click"></option>
+                <option value="type"></option>
+                <option value="screenshot"></option>
+                <option value="evaluate"></option>
+                <option value="wait"></option>
+                <option value="scroll"></option>
+                <option value="press_key"></option>
+                <option value="hover"></option>
+                <option value="select_option"></option>
+                <option value="get_console_logs"></option>
+                <option value="get_network_logs"></option>
+                <option value="clear_marks"></option>
+              </datalist>
             </label>
             <label class="field-group field-grow">
-              <span>JSON Params</span>
+              <span data-i18n="labelJsonParams">JSON Params</span>
               <input id="customParamsInput" type="text" value="{}" placeholder='{"selector": "h1"}' />
             </label>
-            <button class="btn btn-primary" type="submit">Run Command</button>
+            <button class="btn btn-primary" type="submit" data-i18n="btnRunCommand">Run Command</button>
           </div>
         </form>
 
         <div class="studio-results">
           <div class="studio-pane">
             <div class="pane-title">
-              <span>Interactive Snapshot (@eN)</span>
+              <span data-i18n="paneSnapshotTitle">Interactive Snapshot (@eN)</span>
               <div class="pane-title-actions">
                 <input
                   id="snapshotFilterInput"
                   class="filter-input"
                   type="search"
                   placeholder="Filter @eN, role, text…"
+                  data-i18n-placeholder="placeholderSnapshotFilter"
                   aria-label="Filter snapshot elements"
                 />
                 <span id="snapshotCount" class="mono muted">0 elements</span>
@@ -140,15 +183,15 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Ref</th>
-                    <th>Role / Tag</th>
-                    <th>Label / Text</th>
-                    <th>Action</th>
+                    <th data-i18n="thRef">Ref</th>
+                    <th data-i18n="thRoleTag">Role / Tag</th>
+                    <th data-i18n="thLabelText">Label / Text</th>
+                    <th data-i18n="thAction">Action</th>
                   </tr>
                 </thead>
                 <tbody id="snapshotTableBody">
                   <tr>
-                    <td colspan="4" class="empty-cell">Run AI Snapshot to inspect interactive elements</td>
+                    <td colspan="4" class="empty-cell" data-i18n="emptySnapshotInit">Run AI Snapshot to inspect interactive elements</td>
                   </tr>
                 </tbody>
               </table>
@@ -157,14 +200,15 @@
 
           <div class="studio-pane">
             <div class="pane-title">
-              <span>Live Preview &amp; JSON Output</span>
+              <span data-i18n="panePreviewTitle">Live Preview &amp; JSON Output</span>
               <div class="pane-title-actions">
-                <span id="previewMeta" class="mono muted">No capture yet</span>
-                <button id="btnCopyJson" class="btn btn-ghost btn-sm" type="button">Copy JSON</button>
+                <span id="previewMeta" class="mono muted" data-i18n="previewNoCapture">No capture yet</span>
+                <button id="btnDownloadPreview" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="btnDownloadPng">Save PNG</button>
+                <button id="btnCopyJson" class="btn btn-ghost btn-sm" type="button" data-i18n="btnCopyJson">Copy JSON</button>
               </div>
             </div>
             <div id="previewFrame" class="preview-frame">
-              <span class="muted">Screenshot preview will appear here</span>
+              <span class="muted" data-i18n="previewPlaceholder">Screenshot preview will appear here</span>
             </div>
             <pre id="commandOutputPre" class="json-output">{}</pre>
           </div>
@@ -175,35 +219,46 @@
       <section class="panel panel-workflows">
         <div class="panel-header">
           <div>
-            <h2>Saved Workflows</h2>
-            <p class="panel-subtitle">Reusable multi-step batch automations</p>
+            <h2 data-i18n="panelWorkflowsTitle">Saved Workflows</h2>
+            <p class="panel-subtitle" data-i18n="panelWorkflowsSubtitle">Reusable multi-step batch automations</p>
           </div>
           <span id="workflowCountBadge" class="badge">0 saved</span>
         </div>
 
         <div id="workflowsList" class="workflows-list">
-          <div class="empty-state">No saved workflows yet</div>
+          <div class="empty-state" data-i18n="emptyWorkflows">No saved workflows yet</div>
         </div>
 
         <form id="createWorkflowForm" class="workflow-form">
-          <h3>Create Workflow from Batch JSON</h3>
+          <h3 data-i18n="createWorkflowHeading">Create Workflow from Batch JSON</h3>
           <label class="field-group">
-            <span>Name</span>
-            <input id="workflowNameInput" type="text" placeholder="e.g. Smoke Test Flow" required />
+            <span data-i18n="labelWorkflowName">Name</span>
+            <input
+              id="workflowNameInput"
+              type="text"
+              placeholder="e.g. Smoke Test Flow"
+              data-i18n-placeholder="placeholderWorkflowName"
+              required
+            />
           </label>
           <label class="field-group">
-            <span>Description (optional)</span>
-            <input id="workflowDescInput" type="text" placeholder="Short summary of what this workflow checks" />
+            <span data-i18n="labelWorkflowDesc">Description (optional)</span>
+            <input
+              id="workflowDescInput"
+              type="text"
+              placeholder="Short summary of what this workflow checks"
+              data-i18n-placeholder="placeholderWorkflowDesc"
+            />
           </label>
           <label class="field-group">
-            <span>Steps JSON (array of BatchStep)</span>
+            <span data-i18n="labelWorkflowSteps">Steps JSON (array of BatchStep)</span>
             <textarea id="workflowStepsInput" rows="4" spellcheck="false">[
   { "action": "navigate", "params": { "url": "https://example.com" } },
   { "action": "snapshot", "params": { "interactiveOnly": true, "overlay": true } }
 ]</textarea>
           </label>
           <div class="form-actions">
-            <button class="btn btn-primary" type="submit">Save Workflow</button>
+            <button class="btn btn-primary" type="submit" data-i18n="btnSaveWorkflow">Save Workflow</button>
             <span id="workflowFormMsg" class="muted"></span>
           </div>
         </form>
@@ -213,26 +268,41 @@
       <section class="panel panel-traces">
         <div class="panel-header">
           <div>
-            <h2>Live Execution Trace Timeline</h2>
-            <p class="panel-subtitle">Streamed in real time via SSE (/api/v2/events)</p>
+            <h2 data-i18n="panelTracesTitle">Live Execution Trace Timeline</h2>
+            <p class="panel-subtitle" data-i18n="panelTracesSubtitle">Streamed in real time via SSE (/api/v2/events)</p>
           </div>
-          <span id="traceCountBadge" class="badge">0 traces</span>
+          <div class="pane-title-actions">
+            <input
+              id="traceFilterInput"
+              class="filter-input"
+              type="search"
+              placeholder="Filter action, session…"
+              data-i18n-placeholder="placeholderTraceFilter"
+              aria-label="Filter traces"
+            />
+            <fieldset class="segmented-filter" aria-label="Trace status filter">
+              <button class="seg-btn is-active" type="button" data-trace-status="all" data-i18n="filterAll">All</button>
+              <button class="seg-btn" type="button" data-trace-status="ok" data-i18n="filterOk">OK</button>
+              <button class="seg-btn" type="button" data-trace-status="err" data-i18n="filterErr">Error</button>
+            </fieldset>
+            <span id="traceCountBadge" class="badge">0 traces</span>
+          </div>
         </div>
 
         <div class="table-wrap table-wrap-tall">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Time</th>
-                <th>Action</th>
-                <th>Session</th>
-                <th>Duration</th>
-                <th>Status / Error</th>
+                <th data-i18n="thTime">Time</th>
+                <th data-i18n="thAction">Action</th>
+                <th data-i18n="thSession">Session</th>
+                <th data-i18n="thDuration">Duration</th>
+                <th data-i18n="thStatusError">Status / Error</th>
               </tr>
             </thead>
             <tbody id="tracesTableBody">
               <tr>
-                <td colspan="5" class="empty-cell">No command traces recorded yet</td>
+                <td colspan="5" class="empty-cell" data-i18n="emptyTraces">No command traces recorded yet</td>
               </tr>
             </tbody>
           </table>
