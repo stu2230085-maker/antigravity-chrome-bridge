@@ -180,6 +180,8 @@ export class AntigravityBridgeClient {
     const headers = hasBody ? this.jsonHeaders : this.getHeaders;
     const serializedBody = hasBody ? JSON.stringify(init.body) : undefined;
 
+    const isGet = init.method === 'GET';
+
     for (let attempt = 0; attempt <= this.retries; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -208,8 +210,15 @@ export class AntigravityBridgeClient {
               ? (data as { error: string }).error
               : `HTTP ${response.status} ${response.statusText}`;
 
-          if (response.status >= 500 && attempt < this.retries) {
+          const retryableStatus =
+            response.status === 502 ||
+            response.status === 503 ||
+            response.status === 504 ||
+            (isGet && response.status >= 500);
+          if (retryableStatus && attempt < this.retries) {
             lastError = new BridgeClientError(errMsg, response.status, data);
+            const backoffMs = Math.min(1000, 50 * 2 ** attempt) + Math.floor(Math.random() * 25);
+            await new Promise((resolve) => setTimeout(resolve, backoffMs));
             continue;
           }
           throw new BridgeClientError(errMsg, response.status, data);
@@ -221,7 +230,7 @@ export class AntigravityBridgeClient {
           throw err;
         }
         lastError = err;
-        if (attempt >= this.retries) {
+        if (!isGet || attempt >= this.retries) {
           if (err instanceof BridgeClientError) throw err;
           if (err instanceof Error && err.name === 'AbortError') {
             throw new BridgeClientError(`Request timed out after ${this.timeoutMs}ms`);
@@ -229,6 +238,8 @@ export class AntigravityBridgeClient {
           const msg = err instanceof Error ? err.message : String(err);
           throw new BridgeClientError(msg);
         }
+        const backoffMs = Math.min(1000, 50 * 2 ** attempt) + Math.floor(Math.random() * 25);
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
       } finally {
         clearTimeout(timer);
       }
