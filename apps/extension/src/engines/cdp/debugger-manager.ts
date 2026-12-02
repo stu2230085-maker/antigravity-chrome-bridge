@@ -108,9 +108,11 @@ class DebuggerManager {
     }
 
     const attachPromise = (async () => {
+      let didAttach = false;
       try {
         if (!this.attachedTabs.has(tabId)) {
           await chrome.debugger.attach({ tabId }, CDP_PROTOCOL_VERSION);
+          didAttach = true;
           this.attachedTabs.set(tabId, { domainsEnabled: false, telemetryPinned: false });
         }
 
@@ -127,6 +129,9 @@ class DebuggerManager {
       } catch (err) {
         this.clearIdleTimer(tabId);
         this.attachedTabs.delete(tabId);
+        if (didAttach) {
+          await chrome.debugger.detach({ tabId }).catch(() => {});
+        }
         throw err;
       } finally {
         this.attachInFlight.delete(tabId);
