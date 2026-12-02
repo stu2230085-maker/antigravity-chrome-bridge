@@ -28,6 +28,18 @@
   --radius-sm: 8px;
 }
 
+[data-theme='light'] {
+  --bg: #f4f6fb;
+  --bg-elevated: #ffffff;
+  --bg-card: rgba(255, 255, 255, 0.92);
+  --bg-input: #f8fafc;
+  --border: rgba(15, 23, 42, 0.12);
+  --border-accent: rgba(99, 102, 241, 0.5);
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+}
+
 html,
 body {
   min-height: 100%;

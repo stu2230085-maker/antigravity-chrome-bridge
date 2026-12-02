@@ -81,6 +81,7 @@ const authTokenInput = byId<HTMLInputElement>('authTokenInput');
 const btnToggleToken = byId<HTMLButtonElement>('btnToggleToken');
 const btnLangJa = byId<HTMLButtonElement>('btnLangJa');
 const btnLangEn = byId<HTMLButtonElement>('btnLangEn');
+const btnThemeToggle = byId<HTMLButtonElement>('btnThemeToggle');
 const sessionCountBadge = byId<HTMLSpanElement>('sessionCountBadge');
 const sessionsGrid = byId<HTMLDivElement>('sessionsGrid');
 const commandStatusBadge = byId<HTMLSpanElement>('commandStatusBadge');
@@ -800,6 +801,29 @@ createWorkflowForm.addEventListener('submit', async (ev) => {
   }
 });
 
+const THEME_STORAGE_KEY = 'agb_ui_theme';
+let currentTheme: 'dark' | 'light' =
+  storageRef?.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+
+function applyTheme(theme: 'dark' | 'light'): void {
+  currentTheme = theme;
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.theme = theme;
+  }
+  btnThemeToggle.textContent = theme === 'light' ? '🌙' : '☀️';
+  btnThemeToggle.title = theme === 'light' ? t(state.locale, 'themeDark') : t(state.locale, 'themeLight');
+  try {
+    storageRef?.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+btnThemeToggle.addEventListener('click', () => {
+  applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+});
+
+applyTheme(currentTheme);
 applyI18nToDom(state.locale);
 renderLangButtons();
 renderStatusHeader();
