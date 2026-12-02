@@ -217,6 +217,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'clear_command_feed') {
+    recorderManager.clearCommandHistory();
+    sendResponse({ ok: true });
+    return true;
+  }
+
   if (message.type === 'run_command') {
     if (typeof message.action !== 'string' || !message.action.trim()) {
       sendResponse({ success: false, error: 'Missing command action' });

@@ -125,15 +125,22 @@ function triggerConnect(): void {
       authToken,
     },
     () => {
+      void chrome.runtime.lastError;
       setTimeout(() => {
         isConnecting = false;
         refreshStatus();
-      }, 1000);
+      }, 400);
     },
   );
 }
 
 async function init(): Promise<void> {
+  const footerVersion = document.querySelector<HTMLSpanElement>('.footer span');
+  const manifestVersion = chrome.runtime.getManifest?.().version;
+  if (footerVersion && manifestVersion) {
+    footerVersion.textContent = `v${manifestVersion}`;
+  }
+
   const stored = await chrome.storage.local.get({
     serverUrl: DEFAULT_WS_URL,
     profileName: 'default',
@@ -185,7 +192,9 @@ langToggleBtn.addEventListener('click', () => {
 });
 
 toggleTokenBtn.addEventListener('click', () => {
-  authTokenInput.type = authTokenInput.type === 'password' ? 'text' : 'password';
+  const show = authTokenInput.type === 'password';
+  authTokenInput.type = show ? 'text' : 'password';
+  toggleTokenBtn.setAttribute('aria-pressed', String(show));
 });
 
 connectBtn.addEventListener('click', triggerConnect);

@@ -235,6 +235,12 @@ export class RecorderManager {
     this.broadcastCommandFeed();
   }
 
+  clearCommandHistory(): void {
+    this.commandHistoryHead = 0;
+    this.commandHistoryCount = 0;
+    this.broadcastCommandFeed();
+  }
+
   async startRecording(tabId?: number): Promise<RecorderState> {
     let targetTabId = tabId;
     let initialUrl: string | undefined;

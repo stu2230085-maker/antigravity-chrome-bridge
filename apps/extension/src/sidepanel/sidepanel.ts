@@ -385,10 +385,23 @@ langToggleBtn.addEventListener('click', () => {
   void chrome.storage.local.set({ [UI_LOCALE_STORAGE_KEY]: next });
 });
 
-for (const btn of tabButtons) {
+for (const [idx, btn] of tabButtons.entries()) {
   btn.addEventListener('click', () => {
     if (btn.dataset.tab) {
       switchTab(btn.dataset.tab);
+    }
+  });
+  btn.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault();
+    const nextIdx =
+      ev.key === 'ArrowRight'
+        ? (idx + 1) % tabButtons.length
+        : (idx - 1 + tabButtons.length) % tabButtons.length;
+    const nextBtn = tabButtons[nextIdx];
+    if (nextBtn?.dataset.tab) {
+      switchTab(nextBtn.dataset.tab);
+      nextBtn.focus();
     }
   });
 }
@@ -399,6 +412,9 @@ feedFilterInput.addEventListener('input', () => {
 
 btnClearFeed.addEventListener('click', () => {
   renderCommandFeed([]);
+  chrome.runtime.sendMessage({ type: 'clear_command_feed' }, () => {
+    void chrome.runtime.lastError;
+  });
 });
 
 btnSnapOverlay.addEventListener('click', () => {
@@ -435,13 +451,11 @@ btnRecordStart.addEventListener('click', () => {
   chrome.runtime.sendMessage(
     { type: 'recorder_start' },
     (response: RecorderPayload | undefined) => {
-      if (chrome.runtime.lastError) {
+      if (chrome.runtime.lastError || !response?.ok) {
         recIndicator.textContent = 'ERROR';
         return;
       }
-      if (response?.ok) {
-        renderRecorderState(response);
-      }
+      renderRecorderState(response);
     },
   );
 });
@@ -472,12 +486,17 @@ exportFormatSelect.addEventListener('change', () => {
 btnCopyCode.addEventListener('click', () => {
   const text = exportPreview.value;
   if (!text) return;
-  void navigator.clipboard.writeText(text).then(() => {
-    copyStatus.textContent = t(currentLocale, 'copied');
-    setTimeout(() => {
-      copyStatus.textContent = '';
-    }, 1800);
-  });
+  void navigator.clipboard
+    .writeText(text)
+    .then(() => {
+      copyStatus.textContent = t(currentLocale, 'copied');
+      setTimeout(() => {
+        copyStatus.textContent = '';
+      }, 1800);
+    })
+    .catch(() => {
+      copyStatus.textContent = 'Copy failed';
+    });
 });
 
 runnerActionSelect.addEventListener('change', () => syncRunnerInputs(true));
