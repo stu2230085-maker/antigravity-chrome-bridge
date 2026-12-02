@@ -227,7 +227,13 @@ export class MockExtensionAgent {
         const url = typeof params.url === 'string' ? params.url : '';
         if (!url) return { success: false, error: 'Missing parameter: url' };
         tab.url = url;
-        tab.title = `${this.profile}: ${new URL(url).hostname}`;
+        let host = url;
+        try {
+          host = new URL(url).hostname || url;
+        } catch {
+          // Keep raw url as fallback title
+        }
+        tab.title = `${this.profile}: ${host}`;
         tab.elements = createElementsForUrl(url, this.profile);
         tab.consoleLogs.push({
           level: 'info',
