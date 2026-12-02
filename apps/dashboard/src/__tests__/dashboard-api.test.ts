@@ -3,6 +3,7 @@ import {
   AUTH_TOKEN_STORAGE_KEY,
   buildAuthHeaders,
   buildEventsUrl,
+  computeTraceStats,
   DashboardApiClient,
   extractImageDataUrl,
   extractSnapshotElements,
@@ -208,5 +209,28 @@ describe('@antigravity-bridge/dashboard API & formatting helpers', () => {
     };
     saveStoredLocale('ja', mockStorage);
     expect(loadStoredLocale(mockStorage, 'en-US')).toBe('ja');
+  });
+
+  it('computes trace success rate, average, and p95 latency', () => {
+    expect(computeTraceStats([])).toEqual({
+      total: 0,
+      successCount: 0,
+      errorCount: 0,
+      successRate: 100,
+      avgDurationMs: 0,
+      p95DurationMs: 0,
+    });
+
+    const stats = computeTraceStats([
+      { id: '1', sessionId: 's1', action: 'navigate', startedAt: 1, durationMs: 100, success: true },
+      { id: '2', sessionId: 's1', action: 'click', startedAt: 2, durationMs: 20, success: true },
+      { id: '3', sessionId: 's1', action: 'snapshot', startedAt: 3, durationMs: 60, success: false, error: 'err' },
+    ]);
+    expect(stats.total).toBe(3);
+    expect(stats.successCount).toBe(2);
+    expect(stats.errorCount).toBe(1);
+    expect(stats.successRate).toBe(67);
+    expect(stats.avgDurationMs).toBe(60);
+    expect(stats.p95DurationMs).toBe(100);
   });
 });
