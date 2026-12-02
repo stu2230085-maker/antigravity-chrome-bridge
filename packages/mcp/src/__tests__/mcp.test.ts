@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { createMcpBridgeServer } from '../index.js';
+import { createMcpBridgeServer, parseImageDataUrl } from '../index.js';
 
 async function connectMockExtension(wsPort: number): Promise<WebSocket> {
   const ws = new WebSocket(`ws://127.0.0.1:${wsPort}`);
@@ -509,5 +509,36 @@ describe('@antigravity-bridge/mcp', () => {
     });
     expect(res.isError).toBe(true);
     expect((res.content[0] as { text: string }).text).toContain('not connected');
+
+    const badDrag = await mcpClient.callTool({
+      name: 'browser_drag_and_drop',
+      arguments: { sourceTarget: '@e1' },
+    });
+    expect(badDrag.isError).toBe(true);
+    expect((badDrag.content[0] as { text: string }).text).toContain('target');
+
+    const statusWithTraces = await mcpClient.callTool({
+      name: 'browser_status',
+      arguments: { includeTraces: true },
+    });
+    expect(statusWithTraces.isError).not.toBe(true);
+    expect((statusWithTraces.content[0] as { text: string }).text).toContain('recentTraces');
+
+    const sessionsCall = await mcpClient.callTool({ name: 'browser_sessions', arguments: {} });
+    expect(sessionsCall.isError).not.toBe(true);
+
+    const traceStatsCall = await mcpClient.callTool({ name: 'browser_trace_stats', arguments: {} });
+    expect(traceStatsCall.isError).not.toBe(true);
+  });
+
+  it('parses base64 image data URLs and falls back cleanly', () => {
+    expect(parseImageDataUrl('data:image/jpeg;base64,abc123')).toEqual({
+      mimeType: 'image/jpeg',
+      data: 'abc123',
+    });
+    expect(parseImageDataUrl('raw-base64')).toEqual({
+      mimeType: 'image/png',
+      data: 'raw-base64',
+    });
   });
 });
