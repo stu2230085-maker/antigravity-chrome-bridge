@@ -16,6 +16,7 @@ export interface BridgeStatus {
   groupId: number | null;
   profileName: string;
   sessionId: string | null;
+  lastError?: string | null;
 }
 
 export class WsClient {
@@ -28,6 +29,7 @@ export class WsClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private sessionId: string | null = null;
   private profileName = 'default';
+  private lastError: string | null = null;
 
   async getStoredSettings(): Promise<{
     serverUrl: string;
@@ -116,11 +118,27 @@ export class WsClient {
         }
         console.log(`[Antigravity INFO] Connecting to ${serverUrl}...`);
 
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(serverUrl);
+        } catch {
+          this.lastError = `Invalid server URL: ${serverUrl}`;
+          this.broadcastStatus();
+          return;
+        }
+        if (parsedUrl.protocol !== 'ws:' && parsedUrl.protocol !== 'wss:') {
+          this.lastError = `Unsupported WebSocket protocol: ${parsedUrl.protocol}`;
+          this.broadcastStatus();
+          return;
+        }
+
         try {
           this.ws = new WebSocket(serverUrl);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
+          this.lastError = message;
           console.error('[Antigravity ERROR] Failed to create WebSocket:', message);
+          this.broadcastStatus();
           this.scheduleReconnect();
           return;
         }
@@ -130,6 +148,7 @@ export class WsClient {
         socket.onopen = () => {
           console.log('[Antigravity INFO] Connected to bridge server ✓');
           this.isConnected = true;
+          this.lastError = null;
           this.reconnectAttempts = 0;
           this.clearReconnectTimer();
           this.startKeepalive();
@@ -209,8 +228,8 @@ export class WsClient {
               source: 'ws',
             });
 
-            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-              this.ws.send(JSON.stringify({ id: commandId, ...result }));
+            if (this.ws === socket && socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ id: commandId, ...result }));
             }
           }
         };
@@ -229,6 +248,7 @@ export class WsClient {
         };
 
         socket.onerror = () => {
+          this.lastError = 'WebSocket connection error';
           console.error('[Antigravity ERROR] WebSocket error');
         };
       } finally {
@@ -276,6 +296,7 @@ export class WsClient {
       groupId: getCurrentGroupId(),
       profileName: this.profileName,
       sessionId: this.sessionId,
+      lastError: this.lastError,
     };
   }
 
