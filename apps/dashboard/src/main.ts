@@ -403,6 +403,7 @@ function renderSnapshotElements(): void {
     labelTd.title = labelText;
 
     const actionTd = document.createElement('td');
+    actionTd.className = 'snapshot-actions-cell';
     const clickBtn = document.createElement('button');
     clickBtn.type = 'button';
     clickBtn.className = 'btn btn-sm btn-primary';
@@ -411,6 +412,24 @@ function renderSnapshotElements(): void {
       void executeStudioCommand('click', { ref: el.ref });
     });
     actionTd.appendChild(clickBtn);
+
+    if (
+      el.tagName === 'input' ||
+      el.tagName === 'textarea' ||
+      el.role === 'textbox' ||
+      el.role === 'searchbox'
+    ) {
+      const typeBtn = document.createElement('button');
+      typeBtn.type = 'button';
+      typeBtn.className = 'btn btn-sm btn-secondary';
+      typeBtn.textContent = t(state.locale, 'btnTypeRef');
+      typeBtn.addEventListener('click', () => {
+        customActionInput.value = 'type';
+        customParamsInput.value = JSON.stringify({ ref: el.ref, text: '' });
+        customParamsInput.focus();
+      });
+      actionTd.appendChild(typeBtn);
+    }
 
     tr.append(refTd, roleTd, labelTd, actionTd);
     fragment.appendChild(tr);
