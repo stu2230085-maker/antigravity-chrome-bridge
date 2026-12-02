@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import {
   type BatchStep,
+  BatchStepSchema,
   DEFAULT_HOST,
   DEFAULT_HTTP_PORT,
   formatCompactSnapshot,
@@ -18,7 +19,7 @@ export interface CliIo {
   fetch?: typeof globalThis.fetch;
 }
 
-const HELP_TEXT = `agb — Antigravity Chrome Bridge CLI v2.0
+const HELP_TEXT = `agb — Antigravity Chrome Bridge CLI v2.1
 
 Usage:
   agb [global options] <command> [args] [command options]
@@ -34,19 +35,21 @@ Commands:
   status                              Show bridge connection status
   sessions                            List connected extension sessions
   traces [--limit <n>]                Show recent command traces
+  stats                               Show aggregate trace statistics
   nav <url>                           Navigate active tab to URL
   snap [--all] [--overlay] [--compact]
                                       Capture AI DOM snapshot (@eN refs)
   click <target> [--cdp]              Click @eN ref or CSS selector
-  type <target> <text> [--append]     Type text into @eN ref or CSS selector
-  key <key>                           Press keyboard key via CDP
+  type <target> <text> [--append] [--cdp]
+                                      Type text into @eN ref or CSS selector
+  key <key> [--target <target>]       Press keyboard key via CDP
   wait <selector> [--timeout <ms>]    Wait for CSS selector to appear
   shot [outFile] [--full] [--target]  Capture screenshot (PNG/JPEG data URL or file)
   eval <code>                         Evaluate JavaScript in active tab
   text [selector]                     Get visible text of page or element
   url                                 Get active tab URL
   tabs                                List browser tabs
-  logs [--network] [--errors] [--clear]
+  logs [--network] [--errors] [--clear] [--limit <n>]
                                       Get console or network logs
   batch <jsonFile>                    Execute batch steps JSON file`;
 
@@ -71,24 +74,41 @@ function decodeBase64DataUrl(dataUrl: string): Uint8Array {
   return Uint8Array.from(Buffer.from(base64, 'base64'));
 }
 
+function validateBatchSteps(steps: unknown[]): BatchStep[] {
+  return steps.map((step, index) => {
+    const parsed = BatchStepSchema.safeParse(step);
+    if (!parsed.success) {
+      throw new Error(`Invalid batch step at index ${index}: ${parsed.error.message}`);
+    }
+    return parsed.data;
+  });
+}
+
 function parseBatchFileContent(raw: string): { steps: BatchStep[]; stopOnError?: boolean } {
-  const parsed = JSON.parse(raw) as unknown;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(
+      `Invalid batch JSON: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
   if (Array.isArray(parsed)) {
     if (parsed.length === 0) {
       throw new Error('Batch file must contain at least one step');
     }
-    return { steps: parsed as BatchStep[] };
+    return { steps: validateBatchSteps(parsed) };
   }
   if (
     parsed &&
     typeof parsed === 'object' &&
     Array.isArray((parsed as { steps?: unknown }).steps)
   ) {
-    const obj = parsed as { steps: BatchStep[]; stopOnError?: boolean };
+    const obj = parsed as { steps: unknown[]; stopOnError?: boolean };
     if (obj.steps.length === 0) {
       throw new Error('Batch file "steps" array must not be empty');
     }
-    return { steps: obj.steps, stopOnError: obj.stopOnError };
+    return { steps: validateBatchSteps(obj.steps), stopOnError: obj.stopOnError };
   }
   throw new Error('Batch file must contain a JSON array of steps or an object with "steps"');
 }
@@ -361,7 +381,10 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
           fullPage: values.full,
           ...(values.target ? { target: values.target } : {}),
         });
-        if (outFile && typeof res.image === 'string') {
+        if (outFile) {
+          if (typeof res.image !== 'string' || res.image.length === 0) {
+            throw new Error('Screenshot response did not include image data');
+          }
           const bytes = decodeBase64DataUrl(res.image);
           await io.writeFile(outFile, bytes);
           if (values.json) {
