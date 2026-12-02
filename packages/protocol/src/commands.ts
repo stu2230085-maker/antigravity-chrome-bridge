@@ -64,12 +64,17 @@ export type ConsoleLogLevel = z.infer<typeof ConsoleLogLevelSchema>;
 // Individual Command Param Schemas
 // ============================================================================
 
+const nonEmptyString = z.string().trim().min(1);
+const nonBlankString = z.string().refine((v) => v.trim().length > 0, {
+  message: 'String must contain non-whitespace characters',
+});
+
 export const NavigateParamsSchema = TabTargetParams.extend({
-  url: z.string().min(1),
+  url: nonEmptyString,
 });
 
 export const NewTabParamsSchema = z.object({
-  url: z.string().optional(),
+  url: nonEmptyString.optional(),
 });
 
 export const CloseTabParamsSchema = TabTargetParams;
@@ -85,12 +90,12 @@ export const GetUrlParamsSchema = TabTargetParams;
 export const GetTabsParamsSchema = z.object({});
 
 const SelectorOrRefCheck = (val: { selector?: string; ref?: string }) =>
-  Boolean(val.selector || val.ref);
+  Boolean(val.selector?.trim() || val.ref?.trim());
 const SelectorOrRefMessage = { message: 'Either selector or ref is required' };
 
 export const ClickParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
+  selector: nonEmptyString.optional(),
+  ref: nonEmptyString.optional(),
   engine: ExecutionEngineSchema.optional(),
   allFrames: z.boolean().optional(),
 }).refine(SelectorOrRefCheck, SelectorOrRefMessage);
@@ -102,8 +107,8 @@ export const ClickAtParamsSchema = TabTargetParams.extend({
 });
 
 export const TypeParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
+  selector: nonEmptyString.optional(),
+  ref: nonEmptyString.optional(),
   text: z.string(),
   clear: z.boolean().optional(),
   engine: ExecutionEngineSchema.optional(),
@@ -111,15 +116,15 @@ export const TypeParamsSchema = TabTargetParams.extend({
 }).refine(SelectorOrRefCheck, SelectorOrRefMessage);
 
 export const HoverParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
+  selector: nonEmptyString.optional(),
+  ref: nonEmptyString.optional(),
   engine: ExecutionEngineSchema.optional(),
   allFrames: z.boolean().optional(),
 }).refine(SelectorOrRefCheck, SelectorOrRefMessage);
 
 export const SelectParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
+  selector: nonEmptyString.optional(),
+  ref: nonEmptyString.optional(),
   value: z.string(),
   engine: ExecutionEngineSchema.optional(),
 }).refine(SelectorOrRefCheck, SelectorOrRefMessage);
@@ -129,8 +134,8 @@ export const ScrollDirectionSchema = z.enum(['up', 'down', 'left', 'right']);
 export const ScrollParamsSchema = TabTargetParams.extend({
   x: z.number().optional(),
   y: z.number().optional(),
-  selector: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
+  selector: nonEmptyString.optional(),
+  ref: nonEmptyString.optional(),
   engine: ExecutionEngineSchema.optional(),
   direction: z.union([ScrollDirectionSchema, z.string()]).optional(),
   amount: z.number().optional(),
@@ -138,17 +143,17 @@ export const ScrollParamsSchema = TabTargetParams.extend({
 });
 
 export const GetContentParamsSchema = TabTargetParams.extend({
-  selector: z.string().optional(),
+  selector: nonEmptyString.optional(),
   allFrames: z.boolean().optional(),
 });
 
 export const GetTextParamsSchema = TabTargetParams.extend({
-  selector: z.string().optional(),
+  selector: nonEmptyString.optional(),
   allFrames: z.boolean().optional(),
 });
 
 export const GetElementsParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1),
+  selector: nonEmptyString,
   limit: z.number().int().positive().optional(),
   allFrames: z.boolean().optional(),
 });
@@ -157,39 +162,39 @@ export const ScreenshotParamsSchema = TabTargetParams.extend({
   format: z.enum(['png', 'jpeg']).optional(),
   quality: z.number().int().min(0).max(100).optional(),
   fullPage: z.boolean().optional(),
-  selector: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
+  selector: nonEmptyString.optional(),
+  ref: nonEmptyString.optional(),
   markOverlay: z.boolean().optional(),
 });
 
 export const IframeClickParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1),
-  frameUrl: z.string().optional(),
+  selector: nonEmptyString,
+  frameUrl: nonEmptyString.optional(),
 });
 
 export const IframeClickAtParamsSchema = TabTargetParams.extend({
   x: z.number(),
   y: z.number(),
-  frameUrl: z.string().optional(),
+  frameUrl: nonEmptyString.optional(),
 });
 
 export const IframeGetElementsParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1),
+  selector: nonEmptyString,
   limit: z.number().int().positive().optional(),
-  frameUrl: z.string().optional(),
+  frameUrl: nonEmptyString.optional(),
 });
 
 export const IframeGetTextParamsSchema = TabTargetParams.extend({
-  selector: z.string().optional(),
-  frameUrl: z.string().optional(),
+  selector: nonEmptyString.optional(),
+  frameUrl: nonEmptyString.optional(),
 });
 
 export const EvaluateParamsSchema = TabTargetParams.extend({
-  code: z.string().min(1),
+  code: nonBlankString,
 });
 
 export const WaitForParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1),
+  selector: nonEmptyString,
   timeout: z.number().int().positive().optional(),
 });
 
@@ -208,18 +213,18 @@ export const SnapshotParamsSchema = TabTargetParams.extend({
 export const ClearMarksParamsSchema = TabTargetParams;
 
 export const PressKeyParamsSchema = TabTargetParams.extend({
-  key: z.string().min(1),
+  key: nonEmptyString,
   modifiers: z.array(KeyModifierSchema).optional(),
-  selector: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
+  selector: nonEmptyString.optional(),
+  ref: nonEmptyString.optional(),
   text: z.string().optional(),
 });
 
 export const DragAndDropParamsSchema = TabTargetParams.extend({
-  sourceSelector: z.string().min(1).optional(),
-  sourceRef: z.string().min(1).optional(),
-  targetSelector: z.string().min(1).optional(),
-  targetRef: z.string().min(1).optional(),
+  sourceSelector: nonEmptyString.optional(),
+  sourceRef: nonEmptyString.optional(),
+  targetSelector: nonEmptyString.optional(),
+  targetRef: nonEmptyString.optional(),
   sourceX: z.number().optional(),
   sourceY: z.number().optional(),
   targetX: z.number().optional(),
@@ -227,10 +232,10 @@ export const DragAndDropParamsSchema = TabTargetParams.extend({
 }).refine(
   (val) => {
     const hasSource =
-      Boolean(val.sourceSelector || val.sourceRef) ||
+      Boolean(val.sourceSelector?.trim() || val.sourceRef?.trim()) ||
       (val.sourceX !== undefined && val.sourceY !== undefined);
     const hasTarget =
-      Boolean(val.targetSelector || val.targetRef) ||
+      Boolean(val.targetSelector?.trim() || val.targetRef?.trim()) ||
       (val.targetX !== undefined && val.targetY !== undefined);
     return hasSource && hasTarget;
   },
@@ -238,9 +243,9 @@ export const DragAndDropParamsSchema = TabTargetParams.extend({
 );
 
 export const UploadFileParamsSchema = TabTargetParams.extend({
-  selector: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
-  files: z.array(z.string().min(1)).min(1),
+  selector: nonEmptyString.optional(),
+  ref: nonEmptyString.optional(),
+  files: z.array(nonEmptyString).min(1),
 }).refine(SelectorOrRefCheck, SelectorOrRefMessage);
 
 export const GetConsoleLogsParamsSchema = TabTargetParams.extend({
@@ -250,7 +255,7 @@ export const GetConsoleLogsParamsSchema = TabTargetParams.extend({
 });
 
 export const GetNetworkLogsParamsSchema = TabTargetParams.extend({
-  urlPattern: z.string().min(1).optional(),
+  urlPattern: nonEmptyString.optional(),
   errorsOnly: z.boolean().optional(),
   limit: z.number().int().positive().optional(),
   clear: z.boolean().optional(),
