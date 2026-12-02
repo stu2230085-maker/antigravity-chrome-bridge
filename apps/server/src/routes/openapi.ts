@@ -182,6 +182,23 @@ export function buildOpenApiSpec(serverUrl = `http://127.0.0.1:${DEFAULT_HTTP_PO
                 },
               },
             },
+            '400': { description: 'Invalid limit query parameter' },
+          },
+        },
+      },
+      '/api/v2/traces/stats': {
+        get: {
+          summary: 'Aggregate trace execution statistics',
+          operationId: 'getTraceStats',
+          responses: {
+            '200': {
+              description: 'Trace execution statistics (counts, success rate, latency percentiles)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/TraceStatsResponse' },
+                },
+              },
+            },
           },
         },
       },
@@ -550,6 +567,32 @@ export function buildOpenApiSpec(serverUrl = `http://127.0.0.1:${DEFAULT_HTTP_PO
             },
           },
         },
+        TraceStatsResponse: {
+          type: 'object',
+          required: [
+            'total',
+            'successCount',
+            'failureCount',
+            'successRate',
+            'avgDurationMs',
+            'p95DurationMs',
+          ],
+          properties: {
+            total: { type: 'integer' },
+            successCount: { type: 'integer' },
+            failureCount: { type: 'integer' },
+            successRate: { type: 'number' },
+            avgDurationMs: { type: 'number' },
+            p95DurationMs: { type: 'number' },
+          },
+        },
+      },
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          description: 'Optional bearer token configured via AGB_AUTH_TOKEN',
+        },
       },
     },
     'x-actions': COMMAND_ACTIONS.map((action) => ({
@@ -610,6 +653,7 @@ export function renderDocsHtml(): string {
       <tr><td><span class="badge">POST</span></td><td><code>/api/v2/batch</code></td><td>Execute a sequential batch of commands</td></tr>
       <tr><td><span class="badge">GET</span></td><td><code>/api/v2/sessions</code></td><td>List connected Chrome extension sessions</td></tr>
       <tr><td><span class="badge">GET</span></td><td><code>/api/v2/traces</code></td><td>List recent command execution traces</td></tr>
+      <tr><td><span class="badge">GET</span></td><td><code>/api/v2/traces/stats</code></td><td>Aggregate trace execution statistics (counts, success rate, p95 latency)</td></tr>
       <tr><td><span class="badge">GET</span></td><td><code>/api/v2/workflows</code></td><td>List saved workflows</td></tr>
       <tr><td><span class="badge">POST</span></td><td><code>/api/v2/workflows</code></td><td>Create or update a saved workflow</td></tr>
       <tr><td><span class="badge">DELETE</span></td><td><code>/api/v2/workflows/:id</code></td><td>Delete a saved workflow</td></tr>
