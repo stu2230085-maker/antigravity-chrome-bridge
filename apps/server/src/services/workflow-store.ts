@@ -13,9 +13,12 @@ export class WorkflowStore {
   private cachedList: SavedWorkflow[] | null = null;
   private dirEnsured = false;
 
-  constructor(filePath?: string) {
+  private readonly onLoadError?: (err: unknown) => void;
+
+  constructor(filePath?: string, onLoadError?: (err: unknown) => void) {
     const trimmed = filePath?.trim();
     this.filePath = trimmed && trimmed.length > 0 ? trimmed : undefined;
+    this.onLoadError = onLoadError;
     this.loadFromDisk();
   }
 
@@ -88,8 +91,8 @@ export class WorkflowStore {
         }
         this.cachedList = null;
       }
-    } catch {
-      // Ignore unreadable/corrupt workflow store file on startup
+    } catch (err) {
+      this.onLoadError?.(err);
     }
   }
 

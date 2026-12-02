@@ -326,6 +326,16 @@ export function createApiApp(
       );
     }
 
+    if (parsed.data.id !== undefined && !/^[a-zA-Z0-9_-]+$/.test(parsed.data.id)) {
+      return c.json(
+        {
+          error:
+            'Invalid workflow "id": only alphanumeric characters, hyphens, and underscores are allowed',
+        },
+        400,
+      );
+    }
+
     const invalidStep = findInvalidStep(parsed.data.steps);
     if (invalidStep) {
       return c.json(
@@ -509,11 +519,14 @@ export function createApiApp(
 
   app.get('/api/v2/traces', (c) => {
     const limitParam = c.req.query('limit');
-    const rawLimit = limitParam ? Number(limitParam) : undefined;
-    const limit =
-      rawLimit !== undefined && Number.isFinite(rawLimit) && rawLimit > 0
-        ? Math.min(Math.floor(rawLimit), 1000)
-        : undefined;
+    let limit: number | undefined;
+    if (limitParam !== undefined && limitParam !== '') {
+      const rawLimit = Number(limitParam);
+      if (!Number.isFinite(rawLimit) || rawLimit <= 0) {
+        return c.json({ error: 'Invalid query parameter "limit": must be a positive number' }, 400);
+      }
+      limit = Math.min(Math.floor(rawLimit), 1000);
+    }
     const traces = traceStore.list(limit);
     return c.json({
       traces,
