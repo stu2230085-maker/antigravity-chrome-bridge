@@ -101,8 +101,8 @@ export const ClickParamsSchema = TabTargetParams.extend({
 }).refine(SelectorOrRefCheck, SelectorOrRefMessage);
 
 export const ClickAtParamsSchema = TabTargetParams.extend({
-  x: z.number(),
-  y: z.number(),
+  x: z.number().finite(),
+  y: z.number().finite(),
   allFrames: z.boolean().optional(),
 });
 
@@ -132,13 +132,13 @@ export const SelectParamsSchema = TabTargetParams.extend({
 export const ScrollDirectionSchema = z.enum(['up', 'down', 'left', 'right']);
 
 export const ScrollParamsSchema = TabTargetParams.extend({
-  x: z.number().optional(),
-  y: z.number().optional(),
+  x: z.number().finite().optional(),
+  y: z.number().finite().optional(),
   selector: nonEmptyString.optional(),
   ref: nonEmptyString.optional(),
   engine: ExecutionEngineSchema.optional(),
-  direction: z.union([ScrollDirectionSchema, z.string()]).optional(),
-  amount: z.number().optional(),
+  direction: ScrollDirectionSchema.optional(),
+  amount: z.number().finite().optional(),
   allFrames: z.boolean().optional(),
 });
 
@@ -173,8 +173,8 @@ export const IframeClickParamsSchema = TabTargetParams.extend({
 });
 
 export const IframeClickAtParamsSchema = TabTargetParams.extend({
-  x: z.number(),
-  y: z.number(),
+  x: z.number().finite(),
+  y: z.number().finite(),
   frameUrl: nonEmptyString.optional(),
 });
 
@@ -225,10 +225,10 @@ export const DragAndDropParamsSchema = TabTargetParams.extend({
   sourceRef: nonEmptyString.optional(),
   targetSelector: nonEmptyString.optional(),
   targetRef: nonEmptyString.optional(),
-  sourceX: z.number().optional(),
-  sourceY: z.number().optional(),
-  targetX: z.number().optional(),
-  targetY: z.number().optional(),
+  sourceX: z.number().finite().optional(),
+  sourceY: z.number().finite().optional(),
+  targetX: z.number().finite().optional(),
+  targetY: z.number().finite().optional(),
 }).refine(
   (val) => {
     const hasSource =
