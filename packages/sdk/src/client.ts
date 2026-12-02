@@ -491,6 +491,63 @@ export class AntigravityBridgeClient {
     );
   }
 
+  getContent(
+    selector?: string,
+    opts: CommandCallOptions & { allFrames?: boolean } = {},
+  ): Promise<Record<string, unknown>> {
+    const { sessionId, ...rest } = opts;
+    return this.command(
+      'get_content',
+      { ...(selector !== undefined ? { selector } : {}), ...rest },
+      { sessionId },
+    );
+  }
+
+  getElements(
+    selector: string,
+    opts: CommandCallOptions & { limit?: number; allFrames?: boolean } = {},
+  ): Promise<Record<string, unknown>> {
+    const { sessionId, ...rest } = opts;
+    return this.command('get_elements', { selector, ...rest }, { sessionId });
+  }
+
+  iframeClick(
+    selector: string,
+    opts: CommandCallOptions & { frameUrl?: string } = {},
+  ): Promise<Record<string, unknown>> {
+    const { sessionId, ...rest } = opts;
+    return this.command('iframe_click', { selector, ...rest }, { sessionId });
+  }
+
+  iframeClickAt(
+    x: number,
+    y: number,
+    opts: CommandCallOptions & { frameUrl?: string } = {},
+  ): Promise<Record<string, unknown>> {
+    const { sessionId, ...rest } = opts;
+    return this.command('iframe_click_at', { x, y, ...rest }, { sessionId });
+  }
+
+  iframeGetElements(
+    selector: string,
+    opts: CommandCallOptions & { limit?: number; frameUrl?: string } = {},
+  ): Promise<Record<string, unknown>> {
+    const { sessionId, ...rest } = opts;
+    return this.command('iframe_get_elements', { selector, ...rest }, { sessionId });
+  }
+
+  iframeGetText(
+    selector?: string,
+    opts: CommandCallOptions & { frameUrl?: string } = {},
+  ): Promise<Record<string, unknown>> {
+    const { sessionId, ...rest } = opts;
+    return this.command(
+      'iframe_get_text',
+      { ...(selector !== undefined ? { selector } : {}), ...rest },
+      { sessionId },
+    );
+  }
+
   getTabs(opts: { sessionId?: string } = {}): Promise<GetTabsResult> {
     return this.command<GetTabsResult>('get_tabs', {}, { sessionId: opts.sessionId });
   }
