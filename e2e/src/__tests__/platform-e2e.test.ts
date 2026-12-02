@@ -450,5 +450,18 @@ describe('Antigravity Chrome Bridge v2 Full-Stack E2E', () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     expect(system.eventBus.subscriberCount).toBe(0);
+
+    // SDK batch execution & error propagation
+    const batchRes = await sdkClient.batch([
+      { action: 'navigate', params: { url: 'https://example.com/batch' } },
+      { action: 'snapshot', params: { interactiveOnly: true } },
+    ]);
+    expect(batchRes.success).toBe(true);
+    expect(batchRes.completedSteps).toBe(2);
+
+    await agent.disconnect();
+    await expect(sdkClient.getUrl()).rejects.toSatisfy(
+      (err: unknown) => err instanceof BridgeClientError && err.statusCode === 503,
+    );
   });
 });
