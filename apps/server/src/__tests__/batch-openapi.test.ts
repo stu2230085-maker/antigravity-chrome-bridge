@@ -175,5 +175,15 @@ describe('@antigravity-bridge/server batch and OpenAPI endpoints', () => {
     const tracesRes = await fetch(`http://127.0.0.1:${httpPort}/api/v2/traces`);
     const tracesJson = (await tracesRes.json()) as { count: number };
     expect(tracesJson.count).toBe(7);
+
+    // OpenAPI spec includes /api/v2/traces/stats and bearerAuth security scheme
+    const openApiRes = await fetch(`http://127.0.0.1:${httpPort}/openapi.json`);
+    expect(openApiRes.status).toBe(200);
+    const openApi = (await openApiRes.json()) as {
+      paths: Record<string, unknown>;
+      components: { securitySchemes?: Record<string, unknown> };
+    };
+    expect(openApi.paths['/api/v2/traces/stats']).toBeDefined();
+    expect(openApi.components.securitySchemes?.bearerAuth).toBeDefined();
   });
 });
