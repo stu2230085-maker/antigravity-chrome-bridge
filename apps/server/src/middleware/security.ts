@@ -294,7 +294,10 @@ export function validateUrlPolicyWithCompiled(
     protocol !== 'file:' &&
     compiled.allowed.hasRules
   ) {
-    return { allowed: false, reason: `Blocked URL scheme "${protocol}" under allowedDomains policy` };
+    return {
+      allowed: false,
+      reason: `Blocked URL scheme "${protocol}" under allowedDomains policy`,
+    };
   }
 
   if (
@@ -360,7 +363,10 @@ export function validateUrlPolicy(
     config.allowedDomains &&
     config.allowedDomains.length > 0
   ) {
-    return { allowed: false, reason: `Blocked URL scheme "${protocol}" under allowedDomains policy` };
+    return {
+      allowed: false,
+      reason: `Blocked URL scheme "${protocol}" under allowedDomains policy`,
+    };
   }
 
   if (protocol === 'http:' || protocol === 'https:') {

@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { loadConfig } from '../config.js';
 import { createLogger } from '../logger.js';
-import { isAllowedOrigin, validateCommandPolicy, validateUrlPolicy } from '../middleware/security.js';
+import {
+  isAllowedOrigin,
+  validateCommandPolicy,
+  validateUrlPolicy,
+} from '../middleware/security.js';
 import { type BridgeSystem, createBridgeSystem } from '../server.js';
 import { SessionManager } from '../services/session-manager.js';
 import { TraceStore } from '../services/trace-store.js';
@@ -626,8 +630,7 @@ describe('@antigravity-bridge/server security middleware', () => {
       false,
     );
     expect(
-      validateUrlPolicy('ftp://files.example.com/pub', { allowedDomains: ['example.com'] })
-        .allowed,
+      validateUrlPolicy('ftp://files.example.com/pub', { allowedDomains: ['example.com'] }).allowed,
     ).toBe(false);
     expect(
       validateUrlPolicy('https://example.com/', { allowedDomains: ['example.com'] }).allowed,

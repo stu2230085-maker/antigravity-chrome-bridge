@@ -370,7 +370,15 @@ describe('@antigravity-bridge/cli', () => {
       expect(mem.err.join('\n')).toContain('Invalid --limit value');
     }
 
-    for (const args of [['nav'], ['click'], ['type', '#a'], ['key'], ['wait'], ['eval'], ['batch']]) {
+    for (const args of [
+      ['nav'],
+      ['click'],
+      ['type', '#a'],
+      ['key'],
+      ['wait'],
+      ['eval'],
+      ['batch'],
+    ]) {
       const mem = createMemoryIo();
       expect(await runCli(args, mem.io)).toBe(1);
       expect(mem.err.join('\n')).toContain('Usage:');
