@@ -455,4 +455,26 @@ describe('@antigravity-bridge/sdk', () => {
     await client.health();
     expect(calls).toBe(1);
   });
+
+  it('fetches trace statistics via getTraceStats()', async () => {
+    const mockFetch: typeof globalThis.fetch = async (url) => {
+      expect(String(url)).toContain('/api/v2/traces/stats');
+      return new Response(
+        JSON.stringify({
+          total: 10,
+          successCount: 9,
+          errorCount: 1,
+          successRate: 90,
+          avgDurationMs: 45,
+          p95DurationMs: 120,
+        }),
+        { status: 200 },
+      );
+    };
+    const client = new AntigravityBridgeClient({ fetch: mockFetch });
+    const stats = await client.getTraceStats();
+    expect(stats.total).toBe(10);
+    expect(stats.successRate).toBe(90);
+    expect(stats.p95DurationMs).toBe(120);
+  });
 });
