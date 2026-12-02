@@ -7,6 +7,7 @@ import type {
 import {
   buildEventsUrl,
   COMMAND_PARAM_TEMPLATES,
+  type CommandHistoryItem,
   computeTraceStats,
   DashboardApiClient,
   extractImageDataUrl,
@@ -20,6 +21,7 @@ import {
   parseJsonParams,
   parseWorkflowSteps,
   prependTrace,
+  pushCommandHistory,
   saveStoredAuthToken,
   type TraceStatusFilter,
 } from './api.js';
@@ -114,6 +116,34 @@ const kpiSessionsValue = byId<HTMLElement>('kpiSessionsValue');
 const kpiSuccessRateValue = byId<HTMLElement>('kpiSuccessRateValue');
 const kpiLatencyValue = byId<HTMLElement>('kpiLatencyValue');
 const kpiWorkflowsValue = byId<HTMLElement>('kpiWorkflowsValue');
+const commandHistoryBar = byId<HTMLDivElement>('commandHistoryBar');
+const commandHistoryChips = byId<HTMLDivElement>('commandHistoryChips');
+
+let commandHistory: CommandHistoryItem[] = [];
+
+function renderCommandHistory(): void {
+  commandHistoryBar.hidden = commandHistory.length === 0;
+  commandHistoryChips.replaceChildren();
+  const fragment = document.createDocumentFragment();
+  for (const item of commandHistory) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'history-chip';
+    chip.textContent = item.action;
+    chip.title = `${item.action} ${item.paramsJson}`;
+    chip.addEventListener('click', () => {
+      customActionInput.value = item.action;
+      customParamsInput.value = item.paramsJson;
+      try {
+        void executeStudioCommand(item.action, parseJsonParams(item.paramsJson));
+      } catch {
+        customParamsInput.focus();
+      }
+    });
+    fragment.appendChild(chip);
+  }
+  commandHistoryChips.appendChild(fragment);
+}
 
 function renderKpiBar(): void {
   const stats = computeTraceStats(state.traces);
@@ -429,6 +459,11 @@ async function executeStudioCommand(
   action: string,
   params: Record<string, unknown>,
 ): Promise<void> {
+  commandHistory = pushCommandHistory(commandHistory, {
+    action,
+    paramsJson: JSON.stringify(params),
+  });
+  renderCommandHistory();
   commandStatusBadge.className = 'badge';
   commandStatusBadge.textContent = t(state.locale, 'statusRunning', { action });
   const startedAt = performance.now();

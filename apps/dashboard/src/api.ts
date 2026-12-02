@@ -273,6 +273,22 @@ export function computeTraceStats(traces: TraceEntry[]): TraceStats {
   };
 }
 
+export interface CommandHistoryItem {
+  action: string;
+  paramsJson: string;
+}
+
+export function pushCommandHistory(
+  history: CommandHistoryItem[],
+  next: CommandHistoryItem,
+  maxSize = 6,
+): CommandHistoryItem[] {
+  const filtered = history.filter(
+    (item) => !(item.action === next.action && item.paramsJson === next.paramsJson),
+  );
+  return [next, ...filtered].slice(0, maxSize);
+}
+
 export function prependTrace(traces: TraceEntry[], next: TraceEntry, maxSize = 100): TraceEntry[] {
   const filtered = traces.filter((t) => t.id !== next.id);
   return [next, ...filtered].slice(0, maxSize);
