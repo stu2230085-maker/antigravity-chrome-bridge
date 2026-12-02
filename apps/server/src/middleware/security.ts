@@ -24,6 +24,8 @@ const BLOCKED_SCHEMES = new Set([
   'edge:',
   'data:',
   'blob:',
+  'view-source:',
+  'filesystem:',
 ]);
 
 const LOOPBACK_HTTP_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -287,6 +289,15 @@ export function validateUrlPolicyWithCompiled(
   }
 
   if (
+    protocol !== 'http:' &&
+    protocol !== 'https:' &&
+    protocol !== 'file:' &&
+    compiled.allowed.hasRules
+  ) {
+    return { allowed: false, reason: `Blocked URL scheme "${protocol}" under allowedDomains policy` };
+  }
+
+  if (
     (protocol === 'http:' || protocol === 'https:') &&
     (compiled.blocked.hasRules || compiled.allowed.hasRules)
   ) {
@@ -340,6 +351,16 @@ export function validateUrlPolicy(
 
   if (protocol === 'file:' && !config.allowFileUrls) {
     return { allowed: false, reason: 'Blocked URL scheme "file:" (AGB_ALLOW_FILE_URLS is false)' };
+  }
+
+  if (
+    protocol !== 'http:' &&
+    protocol !== 'https:' &&
+    protocol !== 'file:' &&
+    config.allowedDomains &&
+    config.allowedDomains.length > 0
+  ) {
+    return { allowed: false, reason: `Blocked URL scheme "${protocol}" under allowedDomains policy` };
   }
 
   if (protocol === 'http:' || protocol === 'https:') {
