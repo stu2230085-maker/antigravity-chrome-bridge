@@ -186,6 +186,7 @@ function setLocale(next: Locale): void {
   }
   renderWorkflows();
   renderTraces();
+  btnThemeToggle.title = currentTheme === 'light' ? t(next, 'themeDark') : t(next, 'themeLight');
 }
 
 function renderStatusHeader(): void {
@@ -201,6 +202,7 @@ function renderStatusHeader(): void {
 }
 
 function renderSessions(): void {
+  renderKpiBar();
   const prevSelection = state.selectedSessionId;
   sessionSelect.replaceChildren();
   const autoOpt = document.createElement('option');
@@ -293,6 +295,7 @@ function renderSessions(): void {
 }
 
 function renderTraces(): void {
+  renderKpiBar();
   const total = state.traces.length;
   const filtered = filterTraces(state.traces, state.traceFilter, state.traceStatusFilter);
   const isFiltered = state.traceFilter.trim().length > 0 || state.traceStatusFilter !== 'all';
@@ -504,6 +507,7 @@ async function executeStudioCommand(
 }
 
 function renderWorkflows(): void {
+  renderKpiBar();
   workflowCountBadge.textContent = t(state.locale, 'badgeSavedCount', {
     count: state.workflows.length,
   });

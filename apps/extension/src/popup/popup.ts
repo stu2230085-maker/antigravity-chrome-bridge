@@ -253,6 +253,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (next === 'ja' || next === 'en') {
     applyLocale(next);
   }
+  const nextTheme = changes[UI_THEME_STORAGE_KEY]?.newValue;
+  if (nextTheme === 'dark' || nextTheme === 'light') {
+    applyTheme(nextTheme);
+  }
 });
 
 void init();
