@@ -521,6 +521,10 @@ export function createApiApp(
     });
   });
 
+  app.get('/api/v2/traces/stats', (c) => {
+    return c.json(traceStore.stats());
+  });
+
   app.get('/openapi.json', (c) => {
     const url = new URL(c.req.url);
     return c.json(buildOpenApiSpec(`${url.protocol}//${url.host}`));
