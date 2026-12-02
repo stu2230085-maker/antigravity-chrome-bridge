@@ -6,6 +6,7 @@ import {
   COMMAND_ACTIONS,
   CommandActionSchema,
   CommandParamsSchemas,
+  ConsoleLogEntrySchema,
   DEFAULT_COMMAND_TIMEOUT_MS,
   DEFAULT_HOST,
   DEFAULT_HTTP_PORT,
@@ -15,10 +16,17 @@ import {
   formatCompactSnapshot,
   HelloMessageSchema,
   HttpCommandRequestSchema,
+  KeepaliveAckMessageSchema,
+  NetworkLogEntrySchema,
+  SavedWorkflowSchema,
   ServerToExtensionMessageSchema,
+  SessionSummarySchema,
   TAB_GROUP_TITLE,
+  TraceEntrySchema,
   TypedCommandSchema,
   validateTypedCommand,
+  WorkflowRunRequestSchema,
+  WorkflowUpsertSchema,
   WsCommandEnvelopeSchema,
   WsCommandResponseSchema,
 } from '../index.js';
@@ -263,5 +271,114 @@ describe('@antigravity-bridge/protocol', () => {
     });
     expect(compact).toContain('Page: Example (https://example.com)');
     expect(compact).toContain('[@e1] button "Submit" @(10,20 100x40)');
+  });
+
+  it('rejects whitespace-only strings, non-finite coordinates, and invalid scroll directions', () => {
+    expect(validateTypedCommand('navigate', { url: '   ' }).ok).toBe(false);
+    expect(validateTypedCommand('click', { selector: '   ' }).ok).toBe(false);
+    expect(validateTypedCommand('evaluate', { code: '  \n\t ' }).ok).toBe(false);
+    expect(validateTypedCommand('wait_for', { selector: '  ' }).ok).toBe(false);
+    expect(validateTypedCommand('press_key', { key: '  ' }).ok).toBe(false);
+    expect(validateTypedCommand('click_at', { x: Number.POSITIVE_INFINITY, y: 10 }).ok).toBe(false);
+    expect(validateTypedCommand('scroll', { direction: 'diagonal' }).ok).toBe(false);
+    expect(validateTypedCommand('scroll', { amount: Number.NaN }).ok).toBe(false);
+  });
+
+  it('validates v2 workflow, session, trace, log, and keepalive_ack schemas', () => {
+    const workflow = SavedWorkflowSchema.parse({
+      id: 'wf-login',
+      name: 'Login Flow',
+      description: 'Logs in',
+      steps: [{ action: 'navigate', params: { url: 'https://example.com' } }],
+      stopOnError: true,
+      tags: ['auth'],
+      createdAt: 1000,
+      updatedAt: 2000,
+    });
+    expect(workflow.id).toBe('wf-login');
+
+    expect(
+      WorkflowUpsertSchema.parse({
+        name: 'Quick Flow',
+        steps: [{ action: 'get_tabs' }],
+      }).name,
+    ).toBe('Quick Flow');
+
+    expect(WorkflowRunRequestSchema.parse({}).stopOnError).toBeUndefined();
+
+    expect(
+      SessionSummarySchema.parse({
+        sessionId: 'sess-1',
+        profile: 'default',
+        connectedAt: 100,
+        lastSeenAt: 200,
+        active: true,
+      }).active,
+    ).toBe(true);
+
+    expect(
+      TraceEntrySchema.parse({
+        id: 'tr-1',
+        action: 'click',
+        sessionId: 'sess-1',
+        startedAt: 100,
+        durationMs: 12,
+        success: true,
+      }).durationMs,
+    ).toBe(12);
+
+    expect(
+      ConsoleLogEntrySchema.parse({
+        level: 'error',
+        text: 'Boom',
+        timestamp: 123,
+      }).level,
+    ).toBe('error');
+
+    expect(
+      NetworkLogEntrySchema.parse({
+        requestId: 'req-1',
+        url: 'https://example.com/api',
+        method: 'GET',
+        status: 200,
+        timestamp: 123,
+      }).status,
+    ).toBe(200);
+
+    expect(
+      KeepaliveAckMessageSchema.parse({
+        type: 'keepalive_ack',
+        timestamp: 999,
+      }).type,
+    ).toBe('keepalive_ack');
+  });
+
+  it('formats compact snapshots with escaping, truncation ellipsis, and rounded rects', () => {
+    const longText = 'A'.repeat(100);
+    const out = formatCompactSnapshot({
+      elements: [
+        {
+          ref: '@e1',
+          role: 'textbox',
+          tagName: 'input',
+          label: 'Say "hello"\nworld',
+          text: '',
+          value: longText,
+          placeholder: 'Enter "name"',
+          href: 'https://example.com/?q="1"',
+          checked: true,
+          disabled: true,
+          visible: true,
+          rect: { x: 10.6, y: 20.2, width: 100.4, height: 39.9 },
+        },
+      ],
+    });
+
+    expect(out).not.toContain('Page:');
+    expect(out).toContain('[@e1] textbox "Say \\"hello\\" world"');
+    expect(out).toContain(`value="${'A'.repeat(59)}…"`);
+    expect(out).toContain('placeholder="Enter \\"name\\""');
+    expect(out).toContain('href="https://example.com/?q=\\"1\\""');
+    expect(out).toContain('checked=true disabled @(11,20 100x40)');
   });
 });
