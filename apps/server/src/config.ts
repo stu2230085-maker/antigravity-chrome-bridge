@@ -55,7 +55,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const workflowsFile = env.AGB_WORKFLOWS_FILE?.trim() || undefined;
   const dashboardDir = env.AGB_DASHBOARD_DIR?.trim() || undefined;
   const authToken = env.AGB_AUTH_TOKEN?.trim() || undefined;
-  const wsRequireToken = env.AGB_WS_REQUIRE_TOKEN === 'true';
+  const wsRequireToken = authToken ? env.AGB_WS_REQUIRE_TOKEN !== 'false' : false;
   const allowedDomains = parseDomainList(env.AGB_ALLOWED_DOMAINS);
   const blockedDomains = parseDomainList(env.AGB_BLOCKED_DOMAINS);
   const allowFileUrls = env.AGB_ALLOW_FILE_URLS === 'true';
