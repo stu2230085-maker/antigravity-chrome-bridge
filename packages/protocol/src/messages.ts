@@ -246,8 +246,7 @@ export type NetworkLogEntry = z.infer<typeof NetworkLogEntrySchema>;
 
 function formatCompactString(raw: string, maxLen: number): string {
   const normalized = raw.replace(/\s+/g, ' ').trim();
-  const truncated =
-    normalized.length > maxLen ? `${normalized.slice(0, maxLen - 1)}…` : normalized;
+  const truncated = normalized.length > maxLen ? `${normalized.slice(0, maxLen - 1)}…` : normalized;
   return truncated.replace(/"/g, '\\"');
 }
 

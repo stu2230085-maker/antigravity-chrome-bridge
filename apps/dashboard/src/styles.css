@@ -357,15 +357,6 @@ textarea:focus {
   background: var(--bg-elevated);
 }
 
-.btn:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-.session-card:focus-visible {
-  outline: 2px solid #6366f1;
-  outline-offset: 2px;
-}
-
 .btn:active:not(:disabled) {
   transform: translateY(1px);
 }
@@ -788,4 +779,13 @@ textarea:focus-visible,
 .history-chip:hover {
   color: var(--text);
   border-color: var(--border-accent);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.session-card:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
 }

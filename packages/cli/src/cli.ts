@@ -89,9 +89,7 @@ function parseBatchFileContent(raw: string): { steps: BatchStep[]; stopOnError?:
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new Error(
-      `Invalid batch JSON: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`Invalid batch JSON: ${err instanceof Error ? err.message : String(err)}`);
   }
   if (Array.isArray(parsed)) {
     if (parsed.length === 0) {
