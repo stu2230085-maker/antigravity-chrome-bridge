@@ -78,29 +78,37 @@ export function createBridgeSystem(partialConfig: Partial<ServerConfig> = {}): B
       wsRequireToken: config.wsRequireToken,
       allowedOrigins: config.allowedOrigins,
     });
-    system.wss = boundWss;
 
     const wsAddr = boundWss.address() as AddressInfo;
     logger.success(`WebSocket server listening on ws://${config.host}:${wsAddr.port}`);
 
-    httpServer = await new Promise<NodeHttpServer>((resolve, reject) => {
-      const srv = serve({
-        fetch: app.fetch,
-        hostname: config.host,
-        port: config.httpPort,
+    try {
+      httpServer = await new Promise<NodeHttpServer>((resolve, reject) => {
+        const srv = serve({
+          fetch: app.fetch,
+          hostname: config.host,
+          port: config.httpPort,
+        });
+        const onError = (err: Error): void => {
+          srv.removeListener('listening', onListening);
+          reject(err);
+        };
+        const onListening = (): void => {
+          srv.removeListener('error', onError);
+          resolve(srv);
+        };
+        srv.once('error', onError);
+        srv.once('listening', onListening);
       });
-      const onError = (err: Error): void => {
-        srv.removeListener('listening', onListening);
-        reject(err);
-      };
-      const onListening = (): void => {
-        srv.removeListener('error', onError);
-        resolve(srv);
-      };
-      srv.once('error', onError);
-      srv.once('listening', onListening);
-    });
+    } catch (err) {
+      await new Promise<void>((resolve) => {
+        boundWss?.close(() => resolve());
+      });
+      boundWss = undefined;
+      throw err;
+    }
 
+    system.wss = boundWss;
     system.httpServer = httpServer;
     const httpAddr = httpServer.address() as AddressInfo;
     logger.success(`HTTP API server listening on http://${config.host}:${httpAddr.port}`);
