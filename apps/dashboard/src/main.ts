@@ -34,6 +34,7 @@ interface DashboardState {
   traceFilter: string;
   traceStatusFilter: TraceStatusFilter;
   latestPreviewUrl: string | null;
+  hasCommandResult: boolean;
   selectedSessionId: string;
   authToken: string;
   serverConnected: boolean;
@@ -53,6 +54,7 @@ const state: DashboardState = {
   traceFilter: '',
   traceStatusFilter: 'all',
   latestPreviewUrl: null,
+  hasCommandResult: false,
   selectedSessionId: '',
   authToken: loadStoredAuthToken(storageRef),
   serverConnected: false,
@@ -125,7 +127,17 @@ function setLocale(next: Locale): void {
   renderLangButtons();
   renderStatusHeader();
   renderSessions();
-  renderSnapshotElements();
+  if (state.snapshotElements.length > 0) {
+    renderSnapshotElements();
+  } else {
+    snapshotCount.textContent = t(next, 'countElements', { count: 0 });
+  }
+  if (!state.hasCommandResult) {
+    commandStatusBadge.textContent = t(next, 'statusIdle');
+  }
+  if (!state.latestPreviewUrl) {
+    previewMeta.textContent = t(next, 'previewNoCapture');
+  }
   renderWorkflows();
   renderTraces();
 }
@@ -255,13 +267,15 @@ function renderTraces(): void {
 
   const fragment = document.createDocumentFragment();
   for (const trace of filtered) {
-    const tr = document.createElement('tr');
-    tr.className = 'trace-row-clickable';
-    tr.addEventListener('click', () => {
+    const selectTraceAction = (): void => {
       customActionInput.value = trace.action;
       applyCommandTemplateIfDefault(trace.action);
       customActionInput.focus();
-    });
+    };
+
+    const tr = document.createElement('tr');
+    tr.className = 'trace-row-clickable';
+    tr.addEventListener('click', selectTraceAction);
 
     const timeTd = document.createElement('td');
     timeTd.className = 'mono';
@@ -269,7 +283,15 @@ function renderTraces(): void {
 
     const actionTd = document.createElement('td');
     actionTd.className = 'mono';
-    actionTd.textContent = trace.action;
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'trace-action-btn';
+    actionBtn.textContent = trace.action;
+    actionBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      selectTraceAction();
+    });
+    actionTd.appendChild(actionBtn);
 
     const sessionTd = document.createElement('td');
     sessionTd.className = 'mono truncate';
@@ -356,6 +378,7 @@ function renderCommandOutput(
   ok: boolean,
   durationMs?: number,
 ): void {
+  state.hasCommandResult = true;
   const duration = typeof durationMs === 'number' ? ` (${formatDuration(durationMs)})` : '';
   commandStatusBadge.className = `badge ${ok ? 'badge-ok' : 'badge-err'}`;
   commandStatusBadge.textContent = ok
@@ -767,6 +790,9 @@ createWorkflowForm.addEventListener('submit', async (ev) => {
 applyI18nToDom(state.locale);
 renderLangButtons();
 renderStatusHeader();
+snapshotCount.textContent = t(state.locale, 'countElements', { count: 0 });
+commandStatusBadge.textContent = t(state.locale, 'statusIdle');
+previewMeta.textContent = t(state.locale, 'previewNoCapture');
 void refreshSnapshotPolling();
 void refreshWorkflows();
 connectSse();

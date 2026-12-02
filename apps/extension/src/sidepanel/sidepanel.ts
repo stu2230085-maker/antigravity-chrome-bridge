@@ -80,12 +80,17 @@ let lastStatus: StatusPayload | undefined;
 let lastFeedHistory: CommandFeedItem[] = [];
 let lastRecorderState: RecorderPayload | undefined;
 let currentSteps: RecordedStep[] = [];
+let isQuickRunning = false;
+let hasRunnerResult = false;
 
 function applyLocale(locale: Locale): void {
   currentLocale = locale;
   applyI18nToDom(locale);
   langToggleBtn.textContent = locale === 'ja' ? 'EN' : '日本語';
-  syncRunnerInputs();
+  syncRunnerInputs(false);
+  if (!hasRunnerResult) {
+    runnerOutput.textContent = t(locale, 'outputReady');
+  }
   if (lastStatus) {
     updateStatusUI(lastStatus);
   }
@@ -247,7 +252,7 @@ function switchTab(tabName: string): void {
   }
 }
 
-function syncRunnerInputs(): void {
+function syncRunnerInputs(resetValue = false): void {
   const action = runnerActionSelect.value;
   if (action === 'snapshot' || action === 'get_url' || action === 'screenshot') {
     runnerInputGroup.style.display = 'none';
@@ -255,7 +260,7 @@ function syncRunnerInputs(): void {
     runnerInputGroup.style.display = 'flex';
     runnerInputLabel.textContent = t(currentLocale, 'labelTargetUrl');
     runnerInput.placeholder = 'https://example.com';
-    if (!runnerInput.value.trim()) {
+    if (resetValue && !runnerInput.value.trim()) {
       runnerInput.value = 'https://example.com';
     }
   } else if (action === 'click') {
@@ -263,9 +268,10 @@ function syncRunnerInputs(): void {
     runnerInputLabel.textContent = t(currentLocale, 'labelClickRef');
     runnerInput.placeholder = t(currentLocale, 'placeholderClickRef');
     if (
-      !runnerInput.value.trim() ||
-      runnerInput.value.trim().startsWith('http') ||
-      runnerInput.value.trim() === 'document.title'
+      resetValue &&
+      (!runnerInput.value.trim() ||
+        runnerInput.value.trim().startsWith('http') ||
+        runnerInput.value.trim() === 'document.title')
     ) {
       runnerInput.value = '@e1';
     }
@@ -274,9 +280,10 @@ function syncRunnerInputs(): void {
     runnerInputLabel.textContent = t(currentLocale, 'labelJsExpr');
     runnerInput.placeholder = 'document.title';
     if (
-      !runnerInput.value.trim() ||
-      runnerInput.value.trim().startsWith('http') ||
-      runnerInput.value.trim().startsWith('@e')
+      resetValue &&
+      (!runnerInput.value.trim() ||
+        runnerInput.value.trim().startsWith('http') ||
+        runnerInput.value.trim().startsWith('@e'))
     ) {
       runnerInput.value = 'document.title';
     }
@@ -301,6 +308,7 @@ function runBridgeCommand(
 }
 
 function executeQuickRunner(): void {
+  if (isQuickRunning) return;
   const action = runnerActionSelect.value;
   const rawInput = runnerInput.value.trim();
 
@@ -329,10 +337,13 @@ function executeQuickRunner(): void {
     params = { code: rawInput };
   }
 
+  isQuickRunning = true;
   btnRunQuick.disabled = true;
   runnerStatus.textContent = t(currentLocale, 'statusRunning');
 
   runBridgeCommand(action, params, (res) => {
+    isQuickRunning = false;
+    hasRunnerResult = true;
     btnRunQuick.disabled = false;
     runnerStatus.textContent =
       res.success === false ? t(currentLocale, 'statusFailed') : t(currentLocale, 'statusSuccess');
@@ -433,7 +444,7 @@ btnCopyCode.addEventListener('click', () => {
   });
 });
 
-runnerActionSelect.addEventListener('change', syncRunnerInputs);
+runnerActionSelect.addEventListener('change', () => syncRunnerInputs(true));
 btnRunQuick.addEventListener('click', executeQuickRunner);
 
 runnerInput.addEventListener('keydown', (ev) => {

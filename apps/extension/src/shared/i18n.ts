@@ -17,6 +17,8 @@ export const EXTENSION_MESSAGES = {
     labelProfileName: 'プロファイル名',
     labelAuthToken: '認証トークン (任意)',
     placeholderAuthToken: 'AGB_AUTH_TOKEN (未設定なら空欄)',
+    ariaToggleToken: 'トークンの表示を切り替え',
+    ariaSwitchLang: '言語を切り替え',
     btnConnect: '接続',
     btnConnecting: '接続中...',
     btnDisconnect: '切断',
@@ -85,6 +87,8 @@ export const EXTENSION_MESSAGES = {
     labelProfileName: 'Profile Name',
     labelAuthToken: 'Auth Token (optional)',
     placeholderAuthToken: 'AGB_AUTH_TOKEN (leave blank if unset)',
+    ariaToggleToken: 'Toggle token visibility',
+    ariaSwitchLang: 'Switch language',
     btnConnect: 'Connect',
     btnConnecting: 'Connecting...',
     btnDisconnect: 'Disconnect',
@@ -182,6 +186,13 @@ export function applyI18nToDom(locale: Locale, root: ParentNode = document): voi
     const key = el.dataset.i18nPlaceholder as ExtensionMessageKey | undefined;
     if (key && key in EXTENSION_MESSAGES.en) {
       el.placeholder = t(locale, key);
+    }
+  }
+
+  for (const el of root.querySelectorAll<HTMLElement>('[data-i18n-aria-label]')) {
+    const key = el.dataset.i18nAriaLabel as ExtensionMessageKey | undefined;
+    if (key && key in EXTENSION_MESSAGES.en) {
+      el.setAttribute('aria-label', t(locale, key));
     }
   }
 }

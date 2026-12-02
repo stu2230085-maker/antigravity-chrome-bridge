@@ -43,6 +43,7 @@ let currentLocale: Locale = detectDefaultLocale(
   typeof navigator !== 'undefined' ? navigator.language : undefined,
 );
 let lastStatus: StatusPayload | undefined;
+let isConnecting = false;
 
 function applyLocale(locale: Locale): void {
   currentLocale = locale;
@@ -56,6 +57,9 @@ function applyLocale(locale: Locale): void {
 function updateUI(status?: StatusPayload): void {
   lastStatus = status;
   const connected = Boolean(status?.connected);
+  if (connected) {
+    isConnecting = false;
+  }
 
   statusCard.className = `status-card ${connected ? 'connected' : 'disconnected'}`;
   statusDot.className = `status-dot ${connected ? 'connected' : 'disconnected'}`;
@@ -73,8 +77,10 @@ function updateUI(status?: StatusPayload): void {
     profileBadge.style.display = 'none';
   }
 
-  connectBtn.disabled = connected;
-  connectBtnLabel.textContent = t(currentLocale, 'btnConnect');
+  connectBtn.disabled = connected || isConnecting;
+  connectBtnLabel.textContent = isConnecting
+    ? t(currentLocale, 'btnConnecting')
+    : t(currentLocale, 'btnConnect');
   disconnectBtn.disabled = !connected;
 
   if (status?.groupId) {
@@ -97,7 +103,7 @@ function refreshStatus(): void {
 }
 
 function triggerConnect(): void {
-  if (connectBtn.disabled) return;
+  if (connectBtn.disabled || isConnecting) return;
   const url = serverUrlInput.value.trim();
   if (!url) {
     serverUrlInput.focus();
@@ -106,6 +112,7 @@ function triggerConnect(): void {
   const profileName = profileNameInput.value.trim() || 'default';
   const authToken = authTokenInput.value.trim();
 
+  isConnecting = true;
   connectBtn.disabled = true;
   connectBtnLabel.textContent = t(currentLocale, 'btnConnecting');
 
@@ -117,10 +124,10 @@ function triggerConnect(): void {
       authToken,
     },
     () => {
-      setTimeout(refreshStatus, 1000);
       setTimeout(() => {
-        connectBtnLabel.textContent = t(currentLocale, 'btnConnect');
-      }, 1200);
+        isConnecting = false;
+        refreshStatus();
+      }, 1000);
     },
   );
 }

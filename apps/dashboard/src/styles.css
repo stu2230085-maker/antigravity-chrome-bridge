@@ -688,3 +688,19 @@ textarea:focus {
 .trace-row-clickable:hover td {
   background: rgba(99, 102, 241, 0.08);
 }
+
+.trace-action-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.trace-action-btn:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
