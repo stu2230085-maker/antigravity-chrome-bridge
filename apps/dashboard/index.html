@@ -165,11 +165,11 @@
                 <option value="type"></option>
                 <option value="screenshot"></option>
                 <option value="evaluate"></option>
-                <option value="wait"></option>
+                <option value="wait_for"></option>
                 <option value="scroll"></option>
                 <option value="press_key"></option>
                 <option value="hover"></option>
-                <option value="select_option"></option>
+                <option value="select"></option>
                 <option value="get_console_logs"></option>
                 <option value="get_network_logs"></option>
                 <option value="clear_marks"></option>
@@ -279,7 +279,7 @@
             <span data-i18n="labelWorkflowSteps">Steps JSON (array of BatchStep)</span>
             <textarea id="workflowStepsInput" rows="4" spellcheck="false">[
   { "action": "navigate", "params": { "url": "https://example.com" } },
-  { "action": "snapshot", "params": { "interactiveOnly": true, "overlay": true } }
+  { "action": "snapshot", "params": { "interactiveOnly": true, "markOverlay": true } }
 ]</textarea>
           </label>
           <div class="form-actions">

@@ -817,7 +817,7 @@ btnCopyJson.addEventListener('click', async () => {
 });
 
 byId<HTMLButtonElement>('btnSnapshotOverlay').addEventListener('click', () => {
-  void executeStudioCommand('snapshot', { interactiveOnly: true, overlay: true });
+  void executeStudioCommand('snapshot', { interactiveOnly: true, markOverlay: true });
 });
 
 byId<HTMLButtonElement>('btnScreenshotViewport').addEventListener('click', () => {
