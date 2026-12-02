@@ -520,7 +520,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 async function init(): Promise<void> {
   try {
-    const stored = await chrome.storage.local.get({ [UI_LOCALE_STORAGE_KEY]: '' });
+    const stored = await chrome.storage.local.get({
+      [UI_LOCALE_STORAGE_KEY]: '',
+      [UI_THEME_STORAGE_KEY]: 'dark',
+    });
+    applyTheme(stored[UI_THEME_STORAGE_KEY] === 'light' ? 'light' : 'dark');
     const saved = stored[UI_LOCALE_STORAGE_KEY];
     applyLocale(saved === 'ja' || saved === 'en' ? saved : currentLocale);
   } catch {

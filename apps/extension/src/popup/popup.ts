@@ -139,7 +139,9 @@ async function init(): Promise<void> {
     profileName: 'default',
     authToken: '',
     [UI_LOCALE_STORAGE_KEY]: '',
+    [UI_THEME_STORAGE_KEY]: 'dark',
   });
+  applyTheme(stored[UI_THEME_STORAGE_KEY] === 'light' ? 'light' : 'dark');
   serverUrlInput.value =
     typeof stored.serverUrl === 'string' && stored.serverUrl ? stored.serverUrl : DEFAULT_WS_URL;
   profileNameInput.value =
