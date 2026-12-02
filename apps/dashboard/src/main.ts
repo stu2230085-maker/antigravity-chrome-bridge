@@ -111,6 +111,8 @@ const traceStatusButtons = Array.from(
   document.querySelectorAll<HTMLButtonElement>('[data-trace-status]'),
 );
 const traceCountBadge = byId<HTMLSpanElement>('traceCountBadge');
+const btnExportTraces = byId<HTMLButtonElement>('btnExportTraces');
+const btnClearTraces = byId<HTMLButtonElement>('btnClearTraces');
 const tracesTableBody = byId<HTMLTableSectionElement>('tracesTableBody');
 const kpiSessionsValue = byId<HTMLElement>('kpiSessionsValue');
 const kpiSuccessRateValue = byId<HTMLElement>('kpiSuccessRateValue');
@@ -749,6 +751,22 @@ for (const btn of traceStatusButtons) {
     renderTraces();
   });
 }
+
+btnExportTraces.addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state.traces, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `antigravity-traces-${Date.now()}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+btnClearTraces.addEventListener('click', () => {
+  state.traces = [];
+  renderTraces();
+  renderKpiBar();
+});
 
 btnDownloadPreview.addEventListener('click', () => {
   if (!state.latestPreviewUrl) return;
