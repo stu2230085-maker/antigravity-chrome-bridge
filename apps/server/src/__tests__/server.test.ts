@@ -435,4 +435,32 @@ describe('@antigravity-bridge/server integration', () => {
     });
     expect(second.status).toBe(304);
   });
+
+  it('returns aggregated trace stats from /api/v2/traces/stats', async () => {
+    const system = createBridgeSystem({
+      host: '127.0.0.1',
+      httpPort: 0,
+      wsPort: 0,
+      quiet: true,
+    });
+    systems.push(system);
+    const { httpPort } = await system.start();
+
+    const res = await fetch(`http://127.0.0.1:${httpPort}/api/v2/traces/stats`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      total: number;
+      successRate: number;
+      avgDurationMs: number;
+      p95DurationMs: number;
+    };
+    expect(body).toEqual({
+      total: 0,
+      successCount: 0,
+      errorCount: 0,
+      successRate: 100,
+      avgDurationMs: 0,
+      p95DurationMs: 0,
+    });
+  });
 });
