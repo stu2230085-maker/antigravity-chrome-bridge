@@ -15,6 +15,7 @@ import {
   parseJsonParams,
   parseWorkflowSteps,
   prependTrace,
+  pushCommandHistory,
   saveStoredAuthToken,
 } from '../api.js';
 import {
@@ -232,5 +233,17 @@ describe('@antigravity-bridge/dashboard API & formatting helpers', () => {
     expect(stats.successRate).toBe(67);
     expect(stats.avgDurationMs).toBe(60);
     expect(stats.p95DurationMs).toBe(100);
+  });
+
+  it('deduplicates and caps recent command history', () => {
+    let history = pushCommandHistory([], { action: 'get_url', paramsJson: '{}' }, 3);
+    history = pushCommandHistory(history, { action: 'snapshot', paramsJson: '{}' }, 3);
+    history = pushCommandHistory(history, { action: 'get_url', paramsJson: '{}' }, 3);
+    expect(history.map((h) => h.action)).toEqual(['get_url', 'snapshot']);
+
+    history = pushCommandHistory(history, { action: 'click', paramsJson: '{"ref":"@e1"}' }, 3);
+    history = pushCommandHistory(history, { action: 'screenshot', paramsJson: '{}' }, 3);
+    expect(history).toHaveLength(3);
+    expect(history[0]?.action).toBe('screenshot');
   });
 });
