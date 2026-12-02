@@ -7,6 +7,7 @@ import type {
 import {
   buildEventsUrl,
   COMMAND_PARAM_TEMPLATES,
+  computeTraceStats,
   DashboardApiClient,
   extractImageDataUrl,
   extractSnapshotElements,
@@ -108,6 +109,18 @@ const traceStatusButtons = Array.from(
 );
 const traceCountBadge = byId<HTMLSpanElement>('traceCountBadge');
 const tracesTableBody = byId<HTMLTableSectionElement>('tracesTableBody');
+const kpiSessionsValue = byId<HTMLElement>('kpiSessionsValue');
+const kpiSuccessRateValue = byId<HTMLElement>('kpiSuccessRateValue');
+const kpiLatencyValue = byId<HTMLElement>('kpiLatencyValue');
+const kpiWorkflowsValue = byId<HTMLElement>('kpiWorkflowsValue');
+
+function renderKpiBar(): void {
+  const stats = computeTraceStats(state.traces);
+  kpiSessionsValue.textContent = String(state.sessions.length);
+  kpiSuccessRateValue.textContent = `${stats.successRate}%`;
+  kpiLatencyValue.textContent = `${formatDuration(stats.avgDurationMs)} / ${formatDuration(stats.p95DurationMs)}`;
+  kpiWorkflowsValue.textContent = String(state.workflows.length);
+}
 
 authTokenInput.value = state.authToken;
 
@@ -790,6 +803,7 @@ createWorkflowForm.addEventListener('submit', async (ev) => {
 applyI18nToDom(state.locale);
 renderLangButtons();
 renderStatusHeader();
+renderKpiBar();
 snapshotCount.textContent = t(state.locale, 'countElements', { count: 0 });
 commandStatusBadge.textContent = t(state.locale, 'statusIdle');
 previewMeta.textContent = t(state.locale, 'previewNoCapture');
