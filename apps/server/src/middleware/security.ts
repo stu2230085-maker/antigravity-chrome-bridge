@@ -478,10 +478,16 @@ export function createRateLimitMiddleware(
     const ip = getClientIp(c, trustProxy);
 
     // Prevent unbounded growth on long-lived servers
-    if (buckets.size > 10_000) {
+    if (buckets.size >= 10_000) {
       for (const [key, entry] of buckets) {
         if (now - entry.windowStart >= windowMs) {
           buckets.delete(key);
+        }
+      }
+      if (buckets.size >= 10_000 && !buckets.has(ip)) {
+        const oldestKey = buckets.keys().next().value;
+        if (oldestKey !== undefined) {
+          buckets.delete(oldestKey);
         }
       }
     }
