@@ -226,6 +226,14 @@ export function ensureTelemetryListeners(): void {
     });
   }
 
+  if (chrome.debugger?.onDetach) {
+    chrome.debugger.onDetach.addListener((source) => {
+      if (source.tabId !== undefined) {
+        tabBuffers.delete(source.tabId);
+      }
+    });
+  }
+
   if (chrome.tabs?.onRemoved) {
     chrome.tabs.onRemoved.addListener((tabId) => {
       tabBuffers.delete(tabId);
