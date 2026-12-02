@@ -308,6 +308,11 @@ export class SessionManager {
     const pending = this.pendingCommands.get(id);
     if (!pending) return false;
 
+    const senderSessionId = this.socketToSessionId.get(ws);
+    if (!senderSessionId || senderSessionId !== pending.sessionId) {
+      return false;
+    }
+
     clearTimeout(pending.timer);
     this.pendingCommands.delete(id);
     this.untrackPending(pending.sessionId, id);
