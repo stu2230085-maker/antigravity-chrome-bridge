@@ -28,7 +28,7 @@
   --radius-sm: 8px;
 }
 
-[data-theme='light'] {
+[data-theme="light"] {
   --bg: #f4f6fb;
   --bg-elevated: #ffffff;
   --bg-card: rgba(255, 255, 255, 0.92);
@@ -771,7 +771,9 @@ textarea:focus {
   border: 1px solid var(--border);
   border-radius: 999px;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .history-chip:hover {

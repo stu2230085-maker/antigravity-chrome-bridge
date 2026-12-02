@@ -223,9 +223,24 @@ describe('@antigravity-bridge/dashboard API & formatting helpers', () => {
     });
 
     const stats = computeTraceStats([
-      { id: '1', sessionId: 's1', action: 'navigate', startedAt: 1, durationMs: 100, success: true },
+      {
+        id: '1',
+        sessionId: 's1',
+        action: 'navigate',
+        startedAt: 1,
+        durationMs: 100,
+        success: true,
+      },
       { id: '2', sessionId: 's1', action: 'click', startedAt: 2, durationMs: 20, success: true },
-      { id: '3', sessionId: 's1', action: 'snapshot', startedAt: 3, durationMs: 60, success: false, error: 'err' },
+      {
+        id: '3',
+        sessionId: 's1',
+        action: 'snapshot',
+        startedAt: 3,
+        durationMs: 60,
+        success: false,
+        error: 'err',
+      },
     ]);
     expect(stats.total).toBe(3);
     expect(stats.successCount).toBe(2);

@@ -886,7 +886,8 @@ function applyTheme(theme: 'dark' | 'light'): void {
     document.documentElement.dataset.theme = theme;
   }
   btnThemeToggle.textContent = theme === 'light' ? '🌙' : '☀️';
-  btnThemeToggle.title = theme === 'light' ? t(state.locale, 'themeDark') : t(state.locale, 'themeLight');
+  btnThemeToggle.title =
+    theme === 'light' ? t(state.locale, 'themeDark') : t(state.locale, 'themeLight');
   try {
     storageRef?.setItem(THEME_STORAGE_KEY, theme);
   } catch {
