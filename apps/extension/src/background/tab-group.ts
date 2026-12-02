@@ -1,6 +1,7 @@
 import { TAB_GROUP_COLOR, TAB_GROUP_TITLE } from '@antigravity-bridge/protocol';
 
 let antigravityGroupId: number | null = null;
+let ensureTabGroupInFlight: Promise<number> | null = null;
 
 export function getCurrentGroupId(): number | null {
   return antigravityGroupId;
@@ -8,6 +9,7 @@ export function getCurrentGroupId(): number | null {
 
 export function resetGroupId(): void {
   antigravityGroupId = null;
+  ensureTabGroupInFlight = null;
 }
 
 export async function ensureTabGroup(): Promise<number> {
@@ -20,26 +22,38 @@ export async function ensureTabGroup(): Promise<number> {
     }
   }
 
-  const groups = await chrome.tabGroups.query({ title: TAB_GROUP_TITLE });
-  if (groups.length > 0 && groups[0]) {
-    antigravityGroupId = groups[0].id;
-    return antigravityGroupId;
+  if (ensureTabGroupInFlight) {
+    return ensureTabGroupInFlight;
   }
 
-  const tab = await chrome.tabs.create({ active: false });
-  if (tab.id === undefined) {
-    throw new Error('Failed to create initial tab for Antigravity group');
-  }
-  const groupId = await chrome.tabs.group({ tabIds: [tab.id] });
-  await chrome.tabGroups.update(groupId, {
-    title: TAB_GROUP_TITLE,
-    color: TAB_GROUP_COLOR,
-    collapsed: false,
-  });
+  ensureTabGroupInFlight = (async () => {
+    try {
+      const groups = await chrome.tabGroups.query({ title: TAB_GROUP_TITLE });
+      if (groups.length > 0 && groups[0]) {
+        antigravityGroupId = groups[0].id;
+        return antigravityGroupId;
+      }
 
-  antigravityGroupId = groupId;
-  console.log(`[Antigravity INFO] Tab group created: "${TAB_GROUP_TITLE}" (id: ${groupId})`);
-  return groupId;
+      const tab = await chrome.tabs.create({ active: false });
+      if (tab.id === undefined) {
+        throw new Error('Failed to create initial tab for Antigravity group');
+      }
+      const groupId = await chrome.tabs.group({ tabIds: [tab.id] });
+      await chrome.tabGroups.update(groupId, {
+        title: TAB_GROUP_TITLE,
+        color: TAB_GROUP_COLOR,
+        collapsed: false,
+      });
+
+      antigravityGroupId = groupId;
+      console.log(`[Antigravity INFO] Tab group created: "${TAB_GROUP_TITLE}" (id: ${groupId})`);
+      return groupId;
+    } finally {
+      ensureTabGroupInFlight = null;
+    }
+  })();
+
+  return ensureTabGroupInFlight;
 }
 
 export async function addTabToGroup(tabId: number): Promise<void> {
@@ -85,6 +99,7 @@ export function waitForTabLoad(tabId: number, timeoutMs = 10000): Promise<void> 
       settled = true;
       clearTimeout(timeout);
       chrome.tabs.onUpdated.removeListener(listener);
+      chrome.tabs.onRemoved?.removeListener(removedListener);
       resolve();
     };
 
@@ -95,7 +110,13 @@ export function waitForTabLoad(tabId: number, timeoutMs = 10000): Promise<void> 
         finish();
       }
     };
+    const removedListener = (removedTabId: number): void => {
+      if (removedTabId === tabId) {
+        finish();
+      }
+    };
     chrome.tabs.onUpdated.addListener(listener);
+    chrome.tabs.onRemoved?.addListener(removedListener);
 
     // Avoid hanging for full timeoutMs when the tab already finished loading before listener attach
     if (typeof chrome.tabs.get === 'function') {
@@ -107,7 +128,7 @@ export function waitForTabLoad(tabId: number, timeoutMs = 10000): Promise<void> 
           }
         })
         .catch(() => {
-          // Tab may have been closed or unavailable; rely on timeout/listener
+          finish();
         });
     }
   });
