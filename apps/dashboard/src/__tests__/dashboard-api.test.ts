@@ -1,8 +1,10 @@
+import { validateTypedCommand } from '@antigravity-bridge/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AUTH_TOKEN_STORAGE_KEY,
   buildAuthHeaders,
   buildEventsUrl,
+  COMMAND_PARAM_TEMPLATES,
   computeTraceStats,
   DashboardApiClient,
   extractImageDataUrl,
@@ -260,5 +262,33 @@ describe('@antigravity-bridge/dashboard API & formatting helpers', () => {
     history = pushCommandHistory(history, { action: 'screenshot', paramsJson: '{}' }, 3);
     expect(history).toHaveLength(3);
     expect(history[0]?.action).toBe('screenshot');
+  });
+
+  it('keeps all COMMAND_PARAM_TEMPLATES aligned with protocol schemas', () => {
+    expect(COMMAND_PARAM_TEMPLATES.wait_for).toBeDefined();
+    expect(COMMAND_PARAM_TEMPLATES.select).toBeDefined();
+    expect(COMMAND_PARAM_TEMPLATES.snapshot).toContain('markOverlay');
+
+    for (const [action, rawJson] of Object.entries(COMMAND_PARAM_TEMPLATES)) {
+      const params = parseJsonParams(rawJson);
+      const checked = validateTypedCommand(action, params);
+      expect(checked.ok, `Template for "${action}" failed validation`).toBe(true);
+    }
+  });
+
+  it('throws descriptive errors on non-JSON responses in DashboardApiClient', async () => {
+    const client = new DashboardApiClient(
+      'http://127.0.0.1:9222',
+      () => '',
+      async () => new Response('<html>Bad Gateway</html>', { status: 502 }),
+    );
+    await expect(client.getStatus()).rejects.toThrow('HTTP 502');
+
+    const okNonJson = new DashboardApiClient(
+      'http://127.0.0.1:9222',
+      () => '',
+      async () => new Response('plain text', { status: 200 }),
+    );
+    await expect(okNonJson.getStatus()).rejects.toThrow(/Expected JSON response/);
   });
 });
