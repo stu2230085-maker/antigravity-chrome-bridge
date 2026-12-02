@@ -53,9 +53,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'get_status') {
-    void wsClient.getStoredSettings().then(() => {
-      sendResponse(wsClient.getStatus());
-    });
+    void wsClient
+      .getStoredSettings()
+      .then(() => {
+        sendResponse(wsClient.getStatus());
+      })
+      .catch(() => {
+        sendResponse(wsClient.getStatus());
+      });
     return true;
   }
 
@@ -74,10 +79,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const savePromise =
       Object.keys(updates).length > 0 ? chrome.storage.local.set(updates) : Promise.resolve();
 
-    void savePromise.then(async () => {
-      await wsClient.connect(true);
-      sendResponse({ ok: true });
-    });
+    void savePromise
+      .then(async () => {
+        await wsClient.connect(true);
+        sendResponse({ ok: true });
+      })
+      .catch((err) => {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        sendResponse({ ok: false, error: errorMsg });
+      });
     return true;
   }
 
@@ -89,9 +99,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'update_server_url') {
     if (typeof message.serverUrl === 'string' && message.serverUrl.trim()) {
-      void chrome.storage.local.set({ serverUrl: message.serverUrl.trim() }).then(() => {
-        sendResponse({ ok: true });
-      });
+      void chrome.storage.local
+        .set({ serverUrl: message.serverUrl.trim() })
+        .then(() => sendResponse({ ok: true }))
+        .catch((err) => {
+          const errorMsg = err instanceof Error ? err.message : String(err);
+          sendResponse({ ok: false, error: errorMsg });
+        });
       return true;
     }
     sendResponse({ ok: false });
@@ -100,9 +114,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'update_profile_name') {
     if (typeof message.profileName === 'string' && message.profileName.trim()) {
-      void chrome.storage.local.set({ profileName: message.profileName.trim() }).then(() => {
-        sendResponse({ ok: true });
-      });
+      void chrome.storage.local
+        .set({ profileName: message.profileName.trim() })
+        .then(() => sendResponse({ ok: true }))
+        .catch((err) => {
+          const errorMsg = err instanceof Error ? err.message : String(err);
+          sendResponse({ ok: false, error: errorMsg });
+        });
       return true;
     }
     sendResponse({ ok: false });
@@ -111,9 +129,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'update_auth_token') {
     const authToken = typeof message.authToken === 'string' ? message.authToken.trim() : '';
-    void chrome.storage.local.set({ authToken }).then(() => {
-      sendResponse({ ok: true });
-    });
+    void chrome.storage.local
+      .set({ authToken })
+      .then(() => sendResponse({ ok: true }))
+      .catch((err) => {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        sendResponse({ ok: false, error: errorMsg });
+      });
     return true;
   }
 
@@ -148,9 +170,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'recorder_stop') {
-    void recorderManager.stopRecording().then((state) => {
-      sendResponse({ ok: true, ...state });
-    });
+    void recorderManager
+      .stopRecording()
+      .then((state) => {
+        sendResponse({ ok: true, ...state });
+      })
+      .catch((err) => {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        sendResponse({ ok: false, error: errorMsg });
+      });
     return true;
   }
 
@@ -194,7 +222,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ success: false, error: 'Missing command action' });
       return true;
     }
-    const commandId = `sp-${Date.now()}`;
+    const commandId = `sp-${crypto.randomUUID()}`;
     const action = message.action;
     const params =
       message.params && typeof message.params === 'object' && !Array.isArray(message.params)
