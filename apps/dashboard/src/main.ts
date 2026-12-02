@@ -280,6 +280,9 @@ function renderSessions(): void {
       const v = document.createElement('span');
       v.className = 'mono truncate';
       v.textContent = value;
+      if (label === t(state.locale, 'metaUptime')) {
+        v.dataset.sessionUptime = String(session.connectedAt);
+      }
       meta.append(k, v);
     }
 
@@ -910,5 +913,13 @@ connectSse();
 setInterval(() => {
   if (!state.sseConnected) {
     void refreshSnapshotPolling();
+  } else {
+    const now = Date.now();
+    for (const el of sessionsGrid.querySelectorAll<HTMLElement>('[data-session-uptime]')) {
+      const connectedAt = Number(el.dataset.sessionUptime);
+      if (Number.isFinite(connectedAt)) {
+        el.textContent = formatUptime(connectedAt, now);
+      }
+    }
   }
 }, 5000);
