@@ -244,6 +244,13 @@ export const NetworkLogEntrySchema = z.object({
 
 export type NetworkLogEntry = z.infer<typeof NetworkLogEntrySchema>;
 
+function formatCompactString(raw: string, maxLen: number): string {
+  const normalized = raw.replace(/\s+/g, ' ').trim();
+  const truncated =
+    normalized.length > maxLen ? `${normalized.slice(0, maxLen - 1)}…` : normalized;
+  return truncated.replace(/"/g, '\\"');
+}
+
 /**
  * Formats a DOM snapshot into a compact, token-efficient Accessibility-Tree style text block
  * suitable for LLM context windows and MCP tool outputs.
@@ -264,16 +271,16 @@ export function formatCompactSnapshot(input: {
     const displayLabel = (el.label || el.text || '').replace(/\s+/g, ' ').trim();
     const parts = [`[${el.ref}]`, el.role];
     if (displayLabel) {
-      parts.push(`"${displayLabel.slice(0, 80)}"`);
+      parts.push(`"${formatCompactString(displayLabel, 80)}"`);
     }
     if (el.value !== undefined && el.value.length > 0) {
-      parts.push(`value="${el.value.slice(0, 60)}"`);
+      parts.push(`value="${formatCompactString(el.value, 60)}"`);
     }
-    if (el.placeholder && el.placeholder !== displayLabel) {
-      parts.push(`placeholder="${el.placeholder.slice(0, 40)}"`);
+    if (el.placeholder && el.placeholder.replace(/\s+/g, ' ').trim() !== displayLabel) {
+      parts.push(`placeholder="${formatCompactString(el.placeholder, 40)}"`);
     }
     if (el.href) {
-      parts.push(`href="${el.href.slice(0, 80)}"`);
+      parts.push(`href="${formatCompactString(el.href, 80)}"`);
     }
     if (el.checked !== undefined) {
       parts.push(`checked=${el.checked}`);
@@ -281,7 +288,11 @@ export function formatCompactSnapshot(input: {
     if (el.disabled) {
       parts.push('disabled');
     }
-    parts.push(`@(${el.rect.x},${el.rect.y} ${el.rect.width}x${el.rect.height})`);
+    const x = Math.round(el.rect.x);
+    const y = Math.round(el.rect.y);
+    const width = Math.round(el.rect.width);
+    const height = Math.round(el.rect.height);
+    parts.push(`@(${x},${y} ${width}x${height})`);
     lines.push(`  ${parts.join(' ')}`);
   }
 
