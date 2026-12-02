@@ -198,5 +198,12 @@ describe('RecorderManager', () => {
         history: expect.arrayContaining([expect.objectContaining({ id: 'cmd-60' })]),
       }),
     );
+
+    manager.clearCommandHistory();
+    expect(manager.getCommandHistory()).toHaveLength(0);
+    expect(mockChrome.runtime.sendMessage).toHaveBeenLastCalledWith({
+      type: 'command_feed_update',
+      history: [],
+    });
   });
 });

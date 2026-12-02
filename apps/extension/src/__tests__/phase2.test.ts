@@ -669,4 +669,99 @@ describe('@antigravity-bridge/extension Phase 2 engines', () => {
       { depth: 0 },
     );
   });
+
+  it('deduplicates concurrent ensureTabGroup calls via single-flight lock', async () => {
+    const { ensureTabGroup, resetGroupId } = await import('../background/tab-group.js');
+    resetGroupId();
+    mockChrome.tabGroups.query.mockClear();
+
+    const [id1, id2] = await Promise.all([ensureTabGroup(), ensureTabGroup()]);
+    expect(id1).toBe(99);
+    expect(id2).toBe(99);
+    expect(mockChrome.tabGroups.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('detaches debugger when CDP domain enablement fails after attach', async () => {
+    mockChrome.debugger.sendCommand.mockRejectedValueOnce(new Error('Target closed'));
+    await expect(debuggerManager.ensureAttached(202)).rejects.toThrow('Target closed');
+    expect(mockChrome.debugger.detach).toHaveBeenCalledWith({ tabId: 202 });
+    expect(debuggerManager.isAttached(202)).toBe(false);
+  });
+
+  it('rejects non-ws serverUrl in WsClient and exposes lastError in getStatus', async () => {
+    const chromeWithStorage = mockChrome as unknown as Record<string, unknown>;
+    const prevStorage = chromeWithStorage.storage;
+    const prevRuntime = chromeWithStorage.runtime;
+    chromeWithStorage.storage = {
+      local: {
+        get: vi.fn(async () => ({
+          serverUrl: 'http://127.0.0.1:8767',
+          profileName: 'default',
+          sessionId: 'sess-invalid',
+          authToken: '',
+        })),
+        set: vi.fn(async () => {}),
+      },
+    };
+    chromeWithStorage.runtime = {
+      sendMessage: vi.fn(async () => {}),
+    };
+    try {
+      const client = new WsClient();
+      await client.connect(true);
+      expect(client.getStatus().connected).toBe(false);
+      expect(client.getStatus().lastError).toContain('Unsupported WebSocket protocol');
+    } finally {
+      chromeWithStorage.storage = prevStorage;
+      chromeWithStorage.runtime = prevRuntime;
+    }
+  });
+
+  it('deduplicates @eN refs when merging multi-frame snapshots', async () => {
+    mockChrome.scripting.executeScript.mockResolvedValueOnce([
+      {
+        result: {
+          url: 'https://example.com',
+          title: 'Main',
+          overlayRendered: false,
+          elements: [
+            {
+              ref: '@e1',
+              role: 'button',
+              tagName: 'button',
+              label: 'MainBtn',
+              text: 'MainBtn',
+              visible: true,
+              rect: { x: 0, y: 0, width: 50, height: 20 },
+            },
+          ],
+        },
+      },
+      {
+        result: {
+          url: 'https://embed.example.com',
+          title: 'Frame',
+          overlayRendered: false,
+          elements: [
+            {
+              ref: '@e1',
+              role: 'link',
+              tagName: 'a',
+              label: 'FrameLink',
+              text: 'FrameLink',
+              visible: true,
+              rect: { x: 10, y: 10, width: 60, height: 20 },
+            },
+          ],
+        },
+      },
+    ]);
+
+    const res = await executeCommand({
+      action: 'snapshot',
+      params: { allFrames: true },
+    });
+    const elements = res.elements as Array<{ ref: string }>;
+    expect(elements.map((e) => e.ref)).toEqual(['@e1', '@e2']);
+  });
 });
