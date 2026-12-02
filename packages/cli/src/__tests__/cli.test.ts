@@ -317,9 +317,48 @@ describe('@antigravity-bridge/cli', () => {
       expect(await runCli(['--url', baseUrl, 'nope'], mem.io)).toBe(1);
       expect(mem.err.join('\n')).toContain('Unknown command');
     }
+
+    // stats & url via AGB_URL env fallback
+    {
+      const mem = createMemoryIo();
+      mem.io.env = { AGB_URL: baseUrl };
+      expect(await runCli(['stats'], mem.io)).toBe(0);
+      expect(mem.out.join('\n')).toContain('Traces:');
+    }
+    {
+      const mem = createMemoryIo();
+      expect(await runCli(['--url', baseUrl, '--json', 'url'], mem.io)).toBe(0);
+      expect(mem.out.join('\n')).toContain('"get_url"');
+    }
+
+    // batch with invalid JSON or invalid step returns 1
+    {
+      const mem = createMemoryIo();
+      mem.files.set('broken.json', '{not json');
+      expect(await runCli(['--url', baseUrl, 'batch', 'broken.json'], mem.io)).toBe(1);
+      expect(mem.err.join('\n')).toContain('Invalid batch JSON');
+    }
+    {
+      const mem = createMemoryIo();
+      mem.files.set('bad-step.json', JSON.stringify([{ params: {} }]));
+      expect(await runCli(['--url', baseUrl, 'batch', 'bad-step.json'], mem.io)).toBe(1);
+      expect(mem.err.join('\n')).toContain('Invalid batch step at index 0');
+    }
+
+    // shot with missing image throws exit code 1 when outFile is given
+    {
+      const mem = createMemoryIo();
+      mem.io.fetch = async () =>
+        new Response(
+          JSON.stringify({ success: true, id: '1', result: { success: true, tabId: 1 } }),
+          { status: 200 },
+        );
+      expect(await runCli(['--url', baseUrl, 'shot', 'out.png'], mem.io)).toBe(1);
+      expect(mem.err.join('\n')).toContain('did not include image data');
+    }
   });
 
-  it('rejects invalid --limit values with non-zero exit code', async () => {
+  it('rejects invalid --limit values and missing positional args with non-zero exit code', async () => {
     for (const args of [
       ['traces', '--limit', '0'],
       ['traces', '--limit=-5'],
@@ -329,6 +368,12 @@ describe('@antigravity-bridge/cli', () => {
       const mem = createMemoryIo();
       expect(await runCli(args, mem.io)).toBe(1);
       expect(mem.err.join('\n')).toContain('Invalid --limit value');
+    }
+
+    for (const args of [['nav'], ['click'], ['type', '#a'], ['key'], ['wait'], ['eval'], ['batch']]) {
+      const mem = createMemoryIo();
+      expect(await runCli(args, mem.io)).toBe(1);
+      expect(mem.err.join('\n')).toContain('Usage:');
     }
   });
 });
