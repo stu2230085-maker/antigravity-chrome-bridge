@@ -465,3 +465,25 @@ body {
   overflow-y: auto;
   flex: 1;
 }
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lang-toggle {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary, #9898a8);
+  background: rgba(30, 30, 42, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.lang-toggle:hover {
+  color: var(--text-primary, #e8e8ec);
+  border-color: rgba(99, 102, 241, 0.45);
+}

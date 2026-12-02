@@ -28,6 +28,9 @@
           <h1>Antigravity</h1>
           <span class="subtitle">Chrome Bridge</span>
         </div>
+        <button type="button" class="lang-toggle" id="langToggleBtn" aria-label="Switch language" data-i18n-aria-label="ariaSwitchLang">
+          EN
+        </button>
       </div>
     </header>
 
@@ -35,7 +38,7 @@
     <div class="status-card" id="statusCard">
       <div class="status-indicator">
         <div class="status-dot" id="statusDot"></div>
-        <span class="status-label" id="statusLabel">確認中...</span>
+        <span class="status-label" id="statusLabel" data-i18n="statusChecking">確認中...</span>
       </div>
       <div class="status-details" id="statusDetails"></div>
       <div class="profile-badge" id="profileBadge" style="display:none;"></div>
@@ -43,7 +46,7 @@
 
     <!-- Server URL Setting -->
     <div class="setting-group">
-      <label class="setting-label" for="serverUrl">サーバーURL</label>
+      <label class="setting-label" for="serverUrl" data-i18n="labelServerUrl">サーバーURL</label>
       <div class="input-row">
         <input
           type="text"
@@ -57,7 +60,7 @@
 
     <!-- Profile Name Setting -->
     <div class="setting-group">
-      <label class="setting-label" for="profileName">プロファイル名</label>
+      <label class="setting-label" for="profileName" data-i18n="labelProfileName">プロファイル名</label>
       <div class="input-row">
         <input
           type="text"
@@ -71,16 +74,20 @@
 
     <!-- Auth Token Setting -->
     <div class="setting-group">
-      <label class="setting-label" for="authToken">認証トークン (任意)</label>
-      <div class="input-row">
+      <label class="setting-label" for="authToken" data-i18n="labelAuthToken">認証トークン (任意)</label>
+      <div class="input-row input-with-toggle">
         <input
           type="password"
           id="authToken"
           class="input-field"
           placeholder="AGB_AUTH_TOKEN (未設定なら空欄)"
+          data-i18n-placeholder="placeholderAuthToken"
           autocomplete="off"
           spellcheck="false"
         />
+        <button type="button" class="toggle-eye-btn" id="toggleTokenBtn" aria-label="Toggle token visibility" data-i18n-aria-label="ariaToggleToken">
+          👁
+        </button>
       </div>
     </div>
 
@@ -90,25 +97,30 @@
         <svg class="btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M6 3L11 8L6 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        接続
+        <span id="connectBtnLabel" data-i18n="btnConnect">接続</span>
       </button>
       <button type="button" class="btn btn-secondary" id="disconnectBtn" disabled>
         <svg class="btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/>
         </svg>
-        切断
+        <span data-i18n="btnDisconnect">切断</span>
       </button>
     </div>
 
-    <button type="button" class="btn btn-secondary btn-full" id="openSidePanelBtn">
-      Open Side Panel (サイドパネルを開く)
-    </button>
+    <div class="actions">
+      <button type="button" class="btn btn-secondary" id="openSidePanelBtn" data-i18n="btnOpenSidePanel">
+        サイドパネルを開く
+      </button>
+      <button type="button" class="btn btn-secondary" id="openDashboardBtn" data-i18n="btnOpenDashboard">
+        ダッシュボード (/ui)
+      </button>
+    </div>
 
     <!-- Tab Group Info -->
     <div class="info-card" id="groupInfo" style="display:none;">
       <div class="info-header">
         <span class="info-icon">📂</span>
-        <span class="info-title">タブグループ</span>
+        <span class="info-title" data-i18n="tabGroupTitle">タブグループ</span>
       </div>
       <p class="info-text" id="groupText"></p>
     </div>
@@ -116,21 +128,21 @@
     <!-- Quick Help -->
     <div class="help-section">
       <details>
-        <summary class="help-toggle">使い方</summary>
+        <summary class="help-toggle" data-i18n="helpToggle">使い方</summary>
         <div class="help-content">
           <ol>
-            <li><code>pnpm start</code>でブリッジサーバーを起動</li>
-            <li>「接続」ボタンをクリック</li>
-            <li>Antigravityからコマンドを送信</li>
+            <li data-i18n="helpStep1">pnpm start でブリッジサーバーを起動</li>
+            <li data-i18n="helpStep2">「接続」ボタンをクリック</li>
+            <li data-i18n="helpStep3">Antigravity からコマンドを送信</li>
           </ol>
-          <p class="help-note">操作は自動的に「🤖 Antigravity」タブグループ内で行われます。</p>
+          <p class="help-note" data-i18n="helpNote">操作は自動的に「🤖 Antigravity」タブグループ内で行われます。</p>
         </div>
       </details>
     </div>
 
     <!-- Footer -->
     <footer class="footer">
-      <span>v2.0.0</span>
+      <span>v2.1.0</span>
     </footer>
   </div>
 

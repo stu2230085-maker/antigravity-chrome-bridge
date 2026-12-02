@@ -440,9 +440,32 @@ textarea:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+.pane-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-input {
+  width: 170px;
+  padding: 4px 8px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  outline: none;
+}
+
+.filter-input:focus {
+  border-color: var(--border-accent);
 }
 
 .table-wrap {
@@ -577,4 +600,107 @@ textarea:focus {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lang-switch,
+.segmented-filter {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  gap: 2px;
+}
+
+.lang-btn,
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.lang-btn:hover,
+.seg-btn:hover {
+  color: var(--text);
+}
+
+.lang-btn.is-active,
+.seg-btn.is-active {
+  background: var(--indigo);
+  color: #fff;
+}
+
+.token-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
+.token-input-wrap input {
+  padding-right: 28px;
+}
+
+.btn-icon-inline {
+  position: absolute;
+  right: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.btn-icon-inline:hover {
+  color: var(--text);
+}
+
+.session-card {
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.session-card:hover {
+  border-color: var(--border-accent);
+}
+
+.session-card.is-selected {
+  border-color: var(--indigo);
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.28);
+}
+
+.trace-row-clickable {
+  cursor: pointer;
+}
+
+.trace-row-clickable:hover td {
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.trace-action-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.trace-action-btn:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+  border-radius: 4px;
 }

@@ -26,13 +26,18 @@
         </div>
         <div>
           <h1>Antigravity Studio</h1>
-          <span class="subtitle">Side Panel v2.0</span>
+          <span class="subtitle" data-i18n="spSubtitle">サイドパネル v2.1</span>
         </div>
       </div>
 
-      <div class="status-pill disconnected" id="statusPill">
-        <span class="status-dot" id="statusDot"></span>
-        <span id="statusText">未接続</span>
+      <div class="header-right">
+        <button type="button" class="lang-toggle" id="langToggleBtn" aria-label="Switch language" data-i18n-aria-label="ariaSwitchLang">
+          EN
+        </button>
+        <div class="status-pill disconnected" id="statusPill">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText" data-i18n="statusDisconnected">未接続</span>
+        </div>
       </div>
     </header>
 
@@ -44,13 +49,13 @@
 
     <!-- Navigation Tabs -->
     <div class="tab-bar" role="tablist" aria-label="Side panel sections">
-      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="feed">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="feed" data-i18n="tabFeed">
         Live Feed
       </button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="recorder">
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="recorder" data-i18n="tabRecorder">
         Action Recorder
       </button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="runner">
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="runner" data-i18n="tabRunner">
         Quick Runner
       </button>
     </div>
@@ -59,13 +64,13 @@
     <section class="tab-panel active" id="tab-feed" role="tabpanel">
       <div class="card">
         <div class="card-title-row">
-          <span class="card-title">Quick AI Actions</span>
+          <span class="card-title" data-i18n="cardQuickActions">Quick AI Actions</span>
         </div>
         <div class="btn-grid">
-          <button type="button" class="btn btn-primary" id="btnSnapOverlay">
+          <button type="button" class="btn btn-primary" id="btnSnapOverlay" data-i18n="btnSnapOverlay">
             Run AI Snapshot (Overlay)
           </button>
-          <button type="button" class="btn btn-secondary" id="btnClearMarks">
+          <button type="button" class="btn btn-secondary" id="btnClearMarks" data-i18n="btnClearMarks">
             Clear Marks
           </button>
         </div>
@@ -74,11 +79,11 @@
 
       <div class="card fill-card">
         <div class="card-title-row">
-          <span class="card-title">Live Command Feed</span>
+          <span class="card-title" data-i18n="cardLiveFeed">Live Command Feed</span>
           <span class="count-badge" id="feedCount">0</span>
         </div>
         <ul class="feed-list" id="feedList">
-          <li class="empty-state">実行されたコマンドはここに表示されます</li>
+          <li class="empty-state" data-i18n="emptyFeed">実行されたコマンドはここに表示されます</li>
         </ul>
       </div>
     </section>
@@ -87,17 +92,17 @@
     <section class="tab-panel" id="tab-recorder" role="tabpanel">
       <div class="card">
         <div class="card-title-row">
-          <span class="card-title">Recorder Controls</span>
+          <span class="card-title" data-i18n="cardRecorderControls">Recorder Controls</span>
           <span class="rec-indicator" id="recIndicator">IDLE</span>
         </div>
         <div class="recorder-controls">
-          <button type="button" class="btn btn-danger" id="btnRecordStart">
+          <button type="button" class="btn btn-danger" id="btnRecordStart" data-i18n="btnRecord">
             Record
           </button>
-          <button type="button" class="btn btn-secondary" id="btnRecordStop" disabled>
+          <button type="button" class="btn btn-secondary" id="btnRecordStop" disabled data-i18n="btnStop">
             Stop
           </button>
-          <button type="button" class="btn btn-secondary" id="btnRecordClear">
+          <button type="button" class="btn btn-secondary" id="btnRecordClear" data-i18n="btnClear">
             Clear
           </button>
         </div>
@@ -105,17 +110,17 @@
 
       <div class="card">
         <div class="card-title-row">
-          <span class="card-title">Recorded Steps</span>
+          <span class="card-title" data-i18n="cardRecordedSteps">Recorded Steps</span>
           <span class="count-badge" id="stepCount">0</span>
         </div>
         <ol class="step-list" id="stepList">
-          <li class="empty-state">「Record」を押してブラウザ操作を記録してください</li>
+          <li class="empty-state" data-i18n="emptySteps">「Record」を押してブラウザ操作を記録してください</li>
         </ol>
       </div>
 
       <div class="card">
         <div class="card-title-row">
-          <span class="card-title">Workflow Exporter</span>
+          <span class="card-title" data-i18n="cardWorkflowExporter">Workflow Exporter</span>
           <select id="exportFormat" class="select-field" aria-label="Export format">
             <option value="batch_json">Batch JSON</option>
             <option value="cli_script">agb CLI</option>
@@ -130,7 +135,7 @@
           aria-label="Exported workflow code"
         ></textarea>
         <div class="export-actions">
-          <button type="button" class="btn btn-primary" id="btnCopyCode">
+          <button type="button" class="btn btn-primary" id="btnCopyCode" data-i18n="btnCopyCode">
             Copy to Clipboard
           </button>
           <span class="copy-status" id="copyStatus"></span>
@@ -142,14 +147,17 @@
     <section class="tab-panel" id="tab-runner" role="tabpanel">
       <div class="card">
         <div class="card-title-row">
-          <span class="card-title">Quick Command Runner</span>
+          <span class="card-title" data-i18n="cardQuickRunner">Quick Command Runner</span>
         </div>
         <div class="field-group">
-          <label class="field-label" for="runnerAction">Action</label>
+          <label class="field-label" for="runnerAction" data-i18n="labelAction">Action</label>
           <select id="runnerAction" class="select-field full-width">
             <option value="navigate">navigate</option>
             <option value="snapshot">snapshot</option>
+            <option value="click">click</option>
             <option value="evaluate">evaluate</option>
+            <option value="get_url">get_url</option>
+            <option value="screenshot">screenshot</option>
           </select>
         </div>
         <div class="field-group" id="runnerInputGroup">
@@ -162,14 +170,14 @@
             spellcheck="false"
           ></textarea>
         </div>
-        <button type="button" class="btn btn-primary full-width" id="btnRunQuick">
+        <button type="button" class="btn btn-primary full-width" id="btnRunQuick" data-i18n="btnExecute">
           Execute Command
         </button>
       </div>
 
       <div class="card fill-card">
         <div class="card-title-row">
-          <span class="card-title">Output</span>
+          <span class="card-title" data-i18n="cardOutput">Output</span>
           <span class="meta-chip" id="runnerStatus">-</span>
         </div>
         <pre class="runner-output" id="runnerOutput">Ready.</pre>
