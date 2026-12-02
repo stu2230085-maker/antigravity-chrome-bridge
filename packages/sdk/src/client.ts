@@ -596,4 +596,15 @@ export class AntigravityBridgeClient {
       },
     );
   }
+
+  getTraceStats(): Promise<{
+    total: number;
+    successCount: number;
+    errorCount: number;
+    successRate: number;
+    avgDurationMs: number;
+    p95DurationMs: number;
+  }> {
+    return this.requestJson('/api/v2/traces/stats');
+  }
 }
