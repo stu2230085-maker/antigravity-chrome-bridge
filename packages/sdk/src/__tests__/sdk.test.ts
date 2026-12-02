@@ -477,4 +477,92 @@ describe('@antigravity-bridge/sdk', () => {
     expect(stats.successRate).toBe(90);
     expect(stats.p95DurationMs).toBe(120);
   });
+
+  it('validates baseUrl protocol and rejects non-JSON 2xx responses', async () => {
+    expect(() => new AntigravityBridgeClient({ baseUrl: 'not-a-url' })).toThrow(BridgeClientError);
+    expect(() => new AntigravityBridgeClient({ baseUrl: 'ftp://127.0.0.1:8766' })).toThrow(
+      BridgeClientError,
+    );
+
+    const htmlFetch: typeof globalThis.fetch = async () =>
+      new Response('<html>502 Bad Gateway</html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      });
+    const client = new AntigravityBridgeClient({ fetch: htmlFetch });
+    await expect(client.health()).rejects.toThrow(/Expected JSON response/);
+  });
+
+  it('does not retry 4xx errors or POST network errors, and retries GET 500s', async () => {
+    let calls4xx = 0;
+    const client4xx = new AntigravityBridgeClient({
+      retries: 2,
+      fetch: async () => {
+        calls4xx++;
+        return new Response(JSON.stringify({ error: 'Bad request' }), { status: 400 });
+      },
+    });
+    await expect(client4xx.health()).rejects.toThrow('Bad request');
+    expect(calls4xx).toBe(1);
+
+    let postNetCalls = 0;
+    const clientPostNet = new AntigravityBridgeClient({
+      retries: 2,
+      fetch: async () => {
+        postNetCalls++;
+        throw new Error('ECONNRESET');
+      },
+    });
+    await expect(clientPostNet.click('@e1')).rejects.toThrow('ECONNRESET');
+    expect(postNetCalls).toBe(1);
+
+    let getCalls = 0;
+    const clientGet = new AntigravityBridgeClient({
+      retries: 1,
+      fetch: async () => {
+        getCalls++;
+        if (getCalls === 1) {
+          return new Response(JSON.stringify({ error: 'Server hiccup' }), { status: 500 });
+        }
+        return new Response(JSON.stringify({ status: 'ok', timestamp: 1 }), { status: 200 });
+      },
+    });
+    const res = await clientGet.health();
+    expect(res.status).toBe('ok');
+    expect(getCalls).toBe(2);
+  });
+
+  it('sends typed commands for getContent, getElements, and iframe actions', async () => {
+    const actions: Array<{ action: string; params: Record<string, unknown> }> = [];
+    const client = new AntigravityBridgeClient({
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          action: string;
+          params: Record<string, unknown>;
+        };
+        actions.push(body);
+        return new Response(JSON.stringify({ success: true, id: '1', result: { success: true } }), {
+          status: 200,
+        });
+      },
+    });
+
+    await client.getContent('article', { allFrames: true });
+    await client.getElements('a.link', { limit: 5 });
+    await client.iframeClick('button', { frameUrl: 'embed' });
+    await client.iframeClickAt(10, 20, { frameUrl: 'embed' });
+    await client.iframeGetElements('li', { limit: 3 });
+    await client.iframeGetText('p');
+
+    expect(actions.map((a) => a.action)).toEqual([
+      'get_content',
+      'get_elements',
+      'iframe_click',
+      'iframe_click_at',
+      'iframe_get_elements',
+      'iframe_get_text',
+    ]);
+    expect(actions[0]?.params).toEqual({ selector: 'article', allFrames: true });
+    expect(actions[3]?.params).toEqual({ x: 10, y: 20, frameUrl: 'embed' });
+  });
 });
