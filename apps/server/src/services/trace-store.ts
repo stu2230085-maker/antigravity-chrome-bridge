@@ -51,4 +51,49 @@ export class TraceStore {
   get size(): number {
     return this.count;
   }
+
+  stats(): {
+    total: number;
+    successCount: number;
+    errorCount: number;
+    successRate: number;
+    avgDurationMs: number;
+    p95DurationMs: number;
+  } {
+    if (this.count === 0) {
+      return {
+        total: 0,
+        successCount: 0,
+        errorCount: 0,
+        successRate: 100,
+        avgDurationMs: 0,
+        p95DurationMs: 0,
+      };
+    }
+
+    let successCount = 0;
+    let durationSum = 0;
+    const durations: number[] = new Array(this.count);
+
+    for (let i = 0; i < this.count; i++) {
+      const idx = (this.head + i) % this.maxEntries;
+      const entry = this.entries[idx] as TraceEntry;
+      if (entry.success) successCount++;
+      const d = Number.isFinite(entry.durationMs) && entry.durationMs >= 0 ? entry.durationMs : 0;
+      durationSum += d;
+      durations[i] = d;
+    }
+
+    durations.sort((a, b) => a - b);
+    const p95Idx = Math.min(this.count - 1, Math.floor(this.count * 0.95));
+
+    return {
+      total: this.count,
+      successCount,
+      errorCount: this.count - successCount,
+      successRate: Math.round((successCount / this.count) * 100),
+      avgDurationMs: Math.round(durationSum / this.count),
+      p95DurationMs: Math.round(durations[p95Idx] ?? 0),
+    };
+  }
 }
