@@ -1,9 +1,15 @@
-import type { SavedWorkflow, SessionSummary, TraceEntry } from '@antigravity-bridge/protocol';
+import type {
+  SavedWorkflow,
+  SessionSummary,
+  SnapshotElement,
+  TraceEntry,
+} from '@antigravity-bridge/protocol';
 import {
   buildEventsUrl,
   DashboardApiClient,
   extractImageDataUrl,
   extractSnapshotElements,
+  filterSnapshotElements,
   formatDuration,
   formatTraceTime,
   formatUptime,
@@ -18,6 +24,8 @@ interface DashboardState {
   sessions: SessionSummary[];
   traces: TraceEntry[];
   workflows: SavedWorkflow[];
+  snapshotElements: SnapshotElement[];
+  snapshotFilter: string;
   selectedSessionId: string;
   authToken: string;
   serverConnected: boolean;
@@ -28,6 +36,8 @@ const state: DashboardState = {
   sessions: [],
   traces: [],
   workflows: [],
+  snapshotElements: [],
+  snapshotFilter: '',
   selectedSessionId: '',
   authToken: loadStoredAuthToken(typeof localStorage !== 'undefined' ? localStorage : undefined),
   serverConnected: false,
@@ -57,11 +67,13 @@ const navigateUrlInput = byId<HTMLInputElement>('navigateUrlInput');
 const customCommandForm = byId<HTMLFormElement>('customCommandForm');
 const customActionInput = byId<HTMLInputElement>('customActionInput');
 const customParamsInput = byId<HTMLInputElement>('customParamsInput');
+const snapshotFilterInput = byId<HTMLInputElement>('snapshotFilterInput');
 const snapshotCount = byId<HTMLSpanElement>('snapshotCount');
 const snapshotTableBody = byId<HTMLTableSectionElement>('snapshotTableBody');
 const previewMeta = byId<HTMLSpanElement>('previewMeta');
 const previewFrame = byId<HTMLDivElement>('previewFrame');
 const commandOutputPre = byId<HTMLPreElement>('commandOutputPre');
+const btnCopyJson = byId<HTMLButtonElement>('btnCopyJson');
 const workflowCountBadge = byId<HTMLSpanElement>('workflowCountBadge');
 const workflowsList = byId<HTMLDivElement>('workflowsList');
 const createWorkflowForm = byId<HTMLFormElement>('createWorkflowForm');
@@ -171,6 +183,7 @@ function renderTraces(): void {
     return;
   }
 
+  const fragment = document.createDocumentFragment();
   for (const trace of state.traces) {
     const tr = document.createElement('tr');
 
@@ -193,31 +206,44 @@ function renderTraces(): void {
     const statusTd = document.createElement('td');
     const pill = document.createElement('span');
     pill.className = `badge ${trace.success ? 'badge-ok' : 'badge-err'}`;
-    pill.textContent = trace.success ? 'OK' : `ERR: ${trace.error ?? 'failed'}`;
+    const statusText = trace.success ? 'OK' : `ERR: ${trace.error ?? 'failed'}`;
+    pill.textContent = statusText;
+    if (!trace.success) {
+      pill.title = statusText;
+    }
     statusTd.appendChild(pill);
 
     tr.append(timeTd, actionTd, sessionTd, durationTd, statusTd);
-    tracesTableBody.appendChild(tr);
+    fragment.appendChild(tr);
   }
+  tracesTableBody.appendChild(fragment);
 }
 
-function renderSnapshotElements(result: Record<string, unknown>): void {
-  const elements = extractSnapshotElements(result);
-  snapshotCount.textContent = `${elements.length} element${elements.length === 1 ? '' : 's'}`;
+function renderSnapshotElements(): void {
+  const total = state.snapshotElements.length;
+  const filtered = filterSnapshotElements(state.snapshotElements, state.snapshotFilter);
+  snapshotCount.textContent =
+    state.snapshotFilter.trim().length > 0
+      ? `${filtered.length} / ${total} elements`
+      : `${total} element${total === 1 ? '' : 's'}`;
   snapshotTableBody.replaceChildren();
 
-  if (elements.length === 0) {
+  if (filtered.length === 0) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
     td.colSpan = 4;
     td.className = 'empty-cell';
-    td.textContent = 'No interactive snapshot elements in latest result';
+    td.textContent =
+      total === 0
+        ? 'No interactive snapshot elements in latest result'
+        : 'No matching elements for current filter';
     tr.appendChild(td);
     snapshotTableBody.appendChild(tr);
     return;
   }
 
-  for (const el of elements) {
+  const fragment = document.createDocumentFragment();
+  for (const el of filtered) {
     const tr = document.createElement('tr');
 
     const refTd = document.createElement('td');
@@ -230,7 +256,9 @@ function renderSnapshotElements(result: Record<string, unknown>): void {
 
     const labelTd = document.createElement('td');
     labelTd.className = 'truncate';
-    labelTd.textContent = el.label || el.text || el.placeholder || el.href || '—';
+    const labelText = el.label || el.text || el.placeholder || el.href || '—';
+    labelTd.textContent = labelText;
+    labelTd.title = labelText;
 
     const actionTd = document.createElement('td');
     const clickBtn = document.createElement('button');
@@ -243,13 +271,22 @@ function renderSnapshotElements(result: Record<string, unknown>): void {
     actionTd.appendChild(clickBtn);
 
     tr.append(refTd, roleTd, labelTd, actionTd);
-    snapshotTableBody.appendChild(tr);
+    fragment.appendChild(tr);
   }
+  snapshotTableBody.appendChild(fragment);
 }
 
-function renderCommandOutput(action: string, payload: unknown, ok: boolean): void {
+function renderCommandOutput(
+  action: string,
+  payload: unknown,
+  ok: boolean,
+  durationMs?: number,
+): void {
+  const durationSuffix = typeof durationMs === 'number' ? ` (${formatDuration(durationMs)})` : '';
   commandStatusBadge.className = `badge ${ok ? 'badge-ok' : 'badge-err'}`;
-  commandStatusBadge.textContent = ok ? `${action} • OK` : `${action} • Failed`;
+  commandStatusBadge.textContent = ok
+    ? `${action} • OK${durationSuffix}`
+    : `${action} • Failed${durationSuffix}`;
   commandOutputPre.textContent = JSON.stringify(payload, null, 2);
 
   const resultRecord =
@@ -259,7 +296,8 @@ function renderCommandOutput(action: string, payload: unknown, ok: boolean): voi
 
   if (resultRecord) {
     if (Array.isArray(resultRecord.elements)) {
-      renderSnapshotElements(resultRecord);
+      state.snapshotElements = extractSnapshotElements(resultRecord);
+      renderSnapshotElements();
     }
 
     const imgUrl = extractImageDataUrl(resultRecord);
@@ -280,13 +318,16 @@ async function executeStudioCommand(
 ): Promise<void> {
   commandStatusBadge.className = 'badge';
   commandStatusBadge.textContent = `Running ${action}…`;
+  const startedAt = performance.now();
 
   try {
     const response = await api.runCommand(action, params, state.selectedSessionId || undefined);
-    renderCommandOutput(action, response, response.result.success !== false);
+    const durationMs = performance.now() - startedAt;
+    renderCommandOutput(action, response, response.result.success !== false, durationMs);
   } catch (err) {
+    const durationMs = performance.now() - startedAt;
     const message = err instanceof Error ? err.message : String(err);
-    renderCommandOutput(action, { error: message }, false);
+    renderCommandOutput(action, { error: message }, false, durationMs);
   }
 }
 
@@ -465,21 +506,58 @@ sessionSelect.addEventListener('change', () => {
   state.selectedSessionId = sessionSelect.value;
 });
 
+let authReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
 authTokenInput.addEventListener('input', () => {
   state.authToken = authTokenInput.value;
   saveStoredAuthToken(
     state.authToken,
     typeof localStorage !== 'undefined' ? localStorage : undefined,
   );
-  connectSse();
-  void refreshSnapshotPolling();
-  void refreshWorkflows();
+  if (authReconnectTimer) {
+    clearTimeout(authReconnectTimer);
+  }
+  authReconnectTimer = setTimeout(() => {
+    authReconnectTimer = null;
+    connectSse();
+    void refreshSnapshotPolling();
+    void refreshWorkflows();
+  }, 300);
 });
 
-byId<HTMLButtonElement>('btnNavigate').addEventListener('click', () => {
+function triggerNavigate(): void {
   const url = navigateUrlInput.value.trim();
   if (url) {
     void executeStudioCommand('navigate', { url });
+  }
+}
+
+byId<HTMLButtonElement>('btnNavigate').addEventListener('click', triggerNavigate);
+
+navigateUrlInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') {
+    ev.preventDefault();
+    triggerNavigate();
+  }
+});
+
+snapshotFilterInput.addEventListener('input', () => {
+  state.snapshotFilter = snapshotFilterInput.value;
+  renderSnapshotElements();
+});
+
+btnCopyJson.addEventListener('click', async () => {
+  const text = commandOutputPre.textContent ?? '';
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    const prev = btnCopyJson.textContent;
+    btnCopyJson.textContent = 'Copied!';
+    setTimeout(() => {
+      btnCopyJson.textContent = prev ?? 'Copy JSON';
+    }, 1500);
+  } catch {
+    // Ignore clipboard permission errors
   }
 });
 

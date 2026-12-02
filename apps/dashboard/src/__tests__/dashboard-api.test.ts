@@ -6,6 +6,7 @@ import {
   DashboardApiClient,
   extractImageDataUrl,
   extractSnapshotElements,
+  filterSnapshotElements,
   formatDuration,
   formatUptime,
   loadStoredAuthToken,
@@ -131,5 +132,26 @@ describe('@antigravity-bridge/dashboard API & formatting helpers', () => {
     expect(init?.body).toBe(
       JSON.stringify({ action: 'get_url', params: {}, sessionId: 'session-work' }),
     );
+  });
+
+  it('filters snapshot elements case-insensitively by ref, role, or text', () => {
+    const elements = extractSnapshotElements({
+      elements: [
+        { ref: '@e1', role: 'button', tagName: 'button', label: 'Submit Form', text: 'Submit' },
+        {
+          ref: '@e2',
+          role: 'textbox',
+          tagName: 'input',
+          label: 'Email',
+          text: '',
+          placeholder: 'you@example.com',
+        },
+      ],
+    });
+    expect(filterSnapshotElements(elements, '')).toHaveLength(2);
+    expect(filterSnapshotElements(elements, 'SUBMIT')).toHaveLength(1);
+    expect(filterSnapshotElements(elements, '@e2').map((e) => e.ref)).toEqual(['@e2']);
+    expect(filterSnapshotElements(elements, 'example.com').map((e) => e.ref)).toEqual(['@e2']);
+    expect(filterSnapshotElements(elements, 'nonexistent')).toHaveLength(0);
   });
 });

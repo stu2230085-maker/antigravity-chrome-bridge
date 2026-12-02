@@ -125,7 +125,16 @@
           <div class="studio-pane">
             <div class="pane-title">
               <span>Interactive Snapshot (@eN)</span>
-              <span id="snapshotCount" class="mono muted">0 elements</span>
+              <div class="pane-title-actions">
+                <input
+                  id="snapshotFilterInput"
+                  class="filter-input"
+                  type="search"
+                  placeholder="Filter @eN, role, text…"
+                  aria-label="Filter snapshot elements"
+                />
+                <span id="snapshotCount" class="mono muted">0 elements</span>
+              </div>
             </div>
             <div class="table-wrap">
               <table class="data-table">
@@ -149,7 +158,10 @@
           <div class="studio-pane">
             <div class="pane-title">
               <span>Live Preview &amp; JSON Output</span>
-              <span id="previewMeta" class="mono muted">No capture yet</span>
+              <div class="pane-title-actions">
+                <span id="previewMeta" class="mono muted">No capture yet</span>
+                <button id="btnCopyJson" class="btn btn-ghost btn-sm" type="button">Copy JSON</button>
+              </div>
             </div>
             <div id="previewFrame" class="preview-frame">
               <span class="muted">Screenshot preview will appear here</span>

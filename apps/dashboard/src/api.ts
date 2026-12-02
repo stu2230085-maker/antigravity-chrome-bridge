@@ -178,6 +178,19 @@ export function extractSnapshotElements(
   return out;
 }
 
+export function filterSnapshotElements(
+  elements: SnapshotElement[],
+  query: string,
+): SnapshotElement[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return elements;
+  return elements.filter((el) => {
+    const haystack =
+      `${el.ref} ${el.role} ${el.tagName} ${el.label} ${el.text} ${el.placeholder ?? ''} ${el.href ?? ''}`.toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
 export function prependTrace(traces: TraceEntry[], next: TraceEntry, maxSize = 100): TraceEntry[] {
   const filtered = traces.filter((t) => t.id !== next.id);
   return [next, ...filtered].slice(0, maxSize);
