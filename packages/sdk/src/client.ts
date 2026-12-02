@@ -152,6 +152,15 @@ export class AntigravityBridgeClient {
       trimmedUrl && trimmedUrl.length > 0
         ? trimmedUrl
         : `http://${DEFAULT_HOST}:${DEFAULT_HTTP_PORT}`;
+    let parsedBaseUrl: URL;
+    try {
+      parsedBaseUrl = new URL(rawUrl);
+    } catch {
+      throw new BridgeClientError(`Invalid baseUrl: "${rawUrl}"`);
+    }
+    if (parsedBaseUrl.protocol !== 'http:' && parsedBaseUrl.protocol !== 'https:') {
+      throw new BridgeClientError(`Unsupported baseUrl protocol: "${parsedBaseUrl.protocol}"`);
+    }
     this.baseUrl = rawUrl.replace(/\/+$/, '');
     this.sessionId = options.sessionId;
     this.authToken = options.authToken;
@@ -196,10 +205,12 @@ export class AntigravityBridgeClient {
 
         const text = await response.text();
         let data: unknown = {};
+        let jsonParseError = false;
         if (text) {
           try {
             data = JSON.parse(text);
           } catch {
+            jsonParseError = true;
             data = { raw: text };
           }
         }
@@ -224,6 +235,14 @@ export class AntigravityBridgeClient {
           throw new BridgeClientError(errMsg, response.status, data);
         }
 
+        if (jsonParseError) {
+          throw new BridgeClientError(
+            `Expected JSON response from ${path} (HTTP ${response.status})`,
+            response.status,
+            data,
+          );
+        }
+
         return data as T;
       } catch (err) {
         if (err instanceof BridgeClientError && (err.statusCode ?? 0) < 500) {
@@ -232,7 +251,7 @@ export class AntigravityBridgeClient {
         lastError = err;
         if (!isGet || attempt >= this.retries) {
           if (err instanceof BridgeClientError) throw err;
-          if (err instanceof Error && err.name === 'AbortError') {
+          if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
             throw new BridgeClientError(`Request timed out after ${this.timeoutMs}ms`);
           }
           const msg = err instanceof Error ? err.message : String(err);
@@ -374,7 +393,7 @@ export class AntigravityBridgeClient {
     const { sessionId, target, ...rest } = opts;
     return this.command(
       'press_key',
-      { key, ...(target ? splitTarget(target) : {}), ...rest },
+      { key, ...rest, ...(target ? splitTarget(target) : {}) },
       { sessionId },
     );
   }
@@ -412,7 +431,7 @@ export class AntigravityBridgeClient {
     const { sessionId, target, ...rest } = opts;
     return this.command(
       'scroll',
-      { ...(target ? splitTarget(target) : {}), ...rest },
+      { ...rest, ...(target ? splitTarget(target) : {}) },
       { sessionId },
     );
   }
@@ -431,7 +450,7 @@ export class AntigravityBridgeClient {
     const { sessionId, target, ...rest } = opts;
     return this.command<ScreenshotResult>(
       'screenshot',
-      { ...(target ? splitTarget(target) : {}), ...rest },
+      { ...rest, ...(target ? splitTarget(target) : {}) },
       { sessionId },
     );
   }
