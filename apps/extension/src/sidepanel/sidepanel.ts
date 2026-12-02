@@ -39,6 +39,7 @@ function $<T extends Element>(selector: string): T {
   return el;
 }
 
+const themeToggleBtn = $<HTMLButtonElement>('#themeToggleBtn');
 const langToggleBtn = $<HTMLButtonElement>('#langToggleBtn');
 const statusPill = $<HTMLDivElement>('#statusPill');
 const statusText = $<HTMLSpanElement>('#statusText');
@@ -350,6 +351,23 @@ function executeQuickRunner(): void {
     runnerOutput.textContent = JSON.stringify(res, null, 2);
   });
 }
+
+const UI_THEME_STORAGE_KEY = 'agb_ui_theme';
+let currentTheme: 'dark' | 'light' = 'dark';
+
+function applyTheme(theme: 'dark' | 'light'): void {
+  currentTheme = theme;
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.theme = theme;
+  }
+  themeToggleBtn.textContent = theme === 'light' ? '🌙' : '☀️';
+}
+
+themeToggleBtn.addEventListener('click', () => {
+  const next = currentTheme === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  void chrome.storage.local.set({ [UI_THEME_STORAGE_KEY]: next });
+});
 
 langToggleBtn.addEventListener('click', () => {
   const next: Locale = currentLocale === 'ja' ? 'en' : 'ja';
