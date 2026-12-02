@@ -354,7 +354,16 @@ textarea:focus {
 
 .btn:hover:not(:disabled) {
   border-color: var(--border-accent);
-  background: #1a2033;
+  background: var(--bg-elevated);
+}
+
+.btn:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.session-card:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
 }
 
 .btn:active:not(:disabled) {
@@ -381,7 +390,7 @@ textarea:focus {
 .btn-danger {
   background: var(--danger-bg);
   border-color: rgba(239, 68, 68, 0.35);
-  color: #fca5a5;
+  color: var(--danger);
 }
 
 .btn-ghost {
@@ -509,7 +518,7 @@ textarea:focus {
 .data-table th {
   position: sticky;
   top: 0;
-  background: #121624;
+  background: var(--bg-elevated);
   color: var(--text-secondary);
   font-weight: 600;
   font-size: 11px;
@@ -551,7 +560,7 @@ textarea:focus {
   padding: 10px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
-  color: #cbd5e1;
+  color: var(--text);
   max-height: 150px;
   overflow: auto;
   white-space: pre-wrap;

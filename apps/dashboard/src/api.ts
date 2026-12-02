@@ -310,10 +310,22 @@ export class DashboardApiClient {
       }),
     });
 
-    const data = (await res.json()) as Record<string, unknown>;
+    const text = await res.text();
+    let data: Record<string, unknown> = {};
+    let isJson = true;
+    if (text) {
+      try {
+        data = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        isJson = false;
+      }
+    }
     if (!res.ok) {
       const msg = typeof data.error === 'string' ? data.error : `HTTP ${res.status}`;
       throw new Error(msg);
+    }
+    if (!isJson) {
+      throw new Error(`Expected JSON response from ${path} (HTTP ${res.status})`);
     }
     return data as T;
   }

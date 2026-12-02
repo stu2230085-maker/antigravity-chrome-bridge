@@ -239,10 +239,20 @@ function renderSessions(): void {
     const isSelected = state.selectedSessionId === session.sessionId;
     const card = document.createElement('article');
     card.className = `session-card${session.active ? ' is-active' : ''}${isSelected ? ' is-selected' : ''}`;
-    card.addEventListener('click', () => {
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-pressed', String(isSelected));
+    const toggleSelection = (): void => {
       state.selectedSessionId = isSelected ? '' : session.sessionId;
       sessionSelect.value = state.selectedSessionId;
       renderSessions();
+    };
+    card.addEventListener('click', toggleSelection);
+    card.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        toggleSelection();
+      }
     });
 
     const head = document.createElement('div');
@@ -772,7 +782,9 @@ for (const btn of traceStatusButtons) {
     if (!next) return;
     state.traceStatusFilter = next;
     for (const b of traceStatusButtons) {
-      b.classList.toggle('is-active', b === btn);
+      const active = b === btn;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
     }
     renderTraces();
   });
@@ -785,7 +797,7 @@ btnExportTraces.addEventListener('click', () => {
   link.href = url;
   link.download = `antigravity-traces-${Date.now()}.json`;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
 btnClearTraces.addEventListener('click', () => {
