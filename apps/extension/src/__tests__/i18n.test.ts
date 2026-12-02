@@ -17,6 +17,8 @@ describe('@antigravity-bridge/extension shared i18n helpers', () => {
     expect(t('ja', 'profileBadge', { name: 'work' })).toBe('プロファイル: work');
     expect(t('en', 'profileBadge', { name: 'work' })).toBe('Profile: work');
     expect(t('ja', 'feedbackSnapOk', { count: 12 })).toBe('取得完了 (12 要素に番号付与)');
+    expect(t('ja', 'btnClearFeed')).toBe('履歴クリア');
+    expect(t('en', 'btnClearFeed')).toBe('Clear');
   });
 
   it('derives the Web Control Center (/ui) URL from WebSocket URLs', () => {
