@@ -463,4 +463,83 @@ describe('@antigravity-bridge/server integration', () => {
       p95DurationMs: 0,
     });
   });
+
+  it('rejects cross-session command responses and validates trace limit and workflow id', async () => {
+    const system = createBridgeSystem({
+      host: '127.0.0.1',
+      httpPort: 0,
+      wsPort: 0,
+      quiet: true,
+    });
+    systems.push(system);
+    const { httpPort, wsPort } = await system.start();
+
+    const clientA = await connectMockExtension(wsPort);
+    const clientB = await connectMockExtension(wsPort);
+    sockets.push(clientA.ws, clientB.ws);
+
+    clientA.ws.send(
+      JSON.stringify({ type: 'hello', sessionId: 'sess-a', profile: 'p1', version: '2.0.0' }),
+    );
+    clientB.ws.send(
+      JSON.stringify({ type: 'hello', sessionId: 'sess-b', profile: 'p2', version: '2.0.0' }),
+    );
+    await new Promise((r) => setTimeout(r, 30));
+
+    let capturedId = '';
+    clientA.ws.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString()) as { id?: string; action?: string };
+      if (msg.id && msg.action) {
+        capturedId = msg.id;
+        // clientB attempts to spoof response for clientA's command; should be ignored
+        clientB.ws.send(JSON.stringify({ id: msg.id, success: false, error: 'spoofed' }));
+        setTimeout(() => {
+          clientA.ws.send(JSON.stringify({ id: msg.id, success: true, owner: 'a' }));
+        }, 20);
+      }
+    });
+
+    const cmdRes = await fetch(`http://127.0.0.1:${httpPort}/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'get_tabs', sessionId: 'sess-a' }),
+    });
+    expect(cmdRes.status).toBe(200);
+    const cmdJson = (await cmdRes.json()) as { id: string; result: { owner?: string } };
+    expect(cmdJson.id).toBe(capturedId);
+    expect(cmdJson.result.owner).toBe('a');
+
+    const badLimit = await fetch(`http://127.0.0.1:${httpPort}/api/v2/traces?limit=-5`);
+    expect(badLimit.status).toBe(400);
+
+    const badWorkflowId = await fetch(`http://127.0.0.1:${httpPort}/api/v2/workflows`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'bad/id', name: 'Bad', steps: [{ action: 'get_tabs' }] }),
+    });
+    expect(badWorkflowId.status).toBe(400);
+  });
+
+  it('closes WebSocketServer if HTTP server fails to bind during start()', async () => {
+    const occupied = createBridgeSystem({
+      host: '127.0.0.1',
+      httpPort: 0,
+      wsPort: 0,
+      quiet: true,
+    });
+    systems.push(occupied);
+    const { httpPort: occupiedHttpPort } = await occupied.start();
+
+    const failing = createBridgeSystem({
+      host: '127.0.0.1',
+      httpPort: occupiedHttpPort,
+      wsPort: 0,
+      quiet: true,
+    });
+    systems.push(failing);
+
+    await expect(failing.start()).rejects.toThrow();
+    expect(failing.wss).toBeUndefined();
+    expect(failing.httpServer).toBeUndefined();
+  });
 });
