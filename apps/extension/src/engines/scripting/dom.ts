@@ -174,12 +174,17 @@ export async function cmdType(params: Record<string, unknown>): Promise<CommandR
         el.focus();
         el.scrollIntoView({ behavior: 'instant', block: 'center' });
 
-        const nextValue = shouldClear ? txt : `${el.value}${txt}`;
-        const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
-        if (descriptor?.set) {
-          descriptor.set.call(el, nextValue);
+        if ((el as HTMLElement).isContentEditable) {
+          const currentText = el.textContent ?? '';
+          el.textContent = shouldClear ? txt : `${currentText}${txt}`;
         } else {
-          el.value = nextValue;
+          const nextValue = shouldClear ? txt : `${el.value}${txt}`;
+          const descriptor = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+          if (descriptor?.set) {
+            descriptor.set.call(el, nextValue);
+          } else {
+            el.value = nextValue;
+          }
         }
 
         el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -353,6 +358,16 @@ export async function cmdScroll(params: Record<string, unknown>): Promise<Comman
         target.scrollBy({ ...scroll, behavior: 'instant' });
       } else {
         target.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+      }
+
+      if (target instanceof Element) {
+        return {
+          success: true,
+          scrollX: target.scrollLeft,
+          scrollY: target.scrollTop,
+          scrollHeight: target.scrollHeight,
+          clientHeight: target.clientHeight,
+        };
       }
 
       return {
