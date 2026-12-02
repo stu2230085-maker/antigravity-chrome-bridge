@@ -74,6 +74,10 @@ export const EXTENSION_MESSAGES = {
     errEnterUrl: 'URL を入力してください。',
     errEnterJs: 'JavaScript コードを入力してください。',
     errEnterTarget: 'Ref (@e1 など) または CSS セレクタを入力してください。',
+    ariaToggleTheme: 'テーマを切り替え',
+    placeholderFeedFilter: '履歴を検索…',
+    btnClearFeed: '履歴クリア',
+    emptyFeedFilter: '一致する履歴がありません',
   },
   en: {
     // Popup
@@ -144,6 +148,10 @@ export const EXTENSION_MESSAGES = {
     errEnterUrl: 'Please enter a URL.',
     errEnterJs: 'Please enter JavaScript code.',
     errEnterTarget: 'Please enter a ref (e.g. @e1) or CSS selector.',
+    ariaToggleTheme: 'Toggle theme',
+    placeholderFeedFilter: 'Filter feed…',
+    btnClearFeed: 'Clear',
+    emptyFeedFilter: 'No matching feed items',
   },
 } as const;
 
