@@ -347,11 +347,15 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
     if (frameResults.length > 0) {
       const mergedElements: SnapshotElement[] = [];
       let overlayRendered = false;
+      let nextIndex = 1;
       for (const frameRes of frameResults) {
         overlayRendered = overlayRendered || frameRes.overlayRendered;
         for (const el of frameRes.elements) {
           if (mergedElements.length >= maxElements) break;
-          mergedElements.push(el);
+          mergedElements.push({
+            ...el,
+            ref: frameResults.length > 1 ? `@e${nextIndex++}` : el.ref,
+          });
         }
         if (mergedElements.length >= maxElements) break;
       }

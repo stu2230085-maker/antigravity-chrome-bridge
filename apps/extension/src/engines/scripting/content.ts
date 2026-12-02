@@ -228,17 +228,25 @@ export async function cmdWaitFor(params: Record<string, unknown>): Promise<Comma
           return;
         }
 
+        const root = document.body ?? document.documentElement;
+        if (!root) {
+          resolve({ found: false, error: 'Document root not available' });
+          return;
+        }
+
         const start = Date.now();
+        let timerId: ReturnType<typeof setTimeout> | undefined;
         const observer = new MutationObserver(() => {
           const el = document.querySelector(sel);
           if (el) {
+            if (timerId !== undefined) clearTimeout(timerId);
             observer.disconnect();
             resolve({ found: true, waited: Date.now() - start });
           }
         });
-        observer.observe(document.body, { childList: true, subtree: true });
+        observer.observe(root, { childList: true, subtree: true });
 
-        setTimeout(() => {
+        timerId = setTimeout(() => {
           observer.disconnect();
           resolve({ found: false, error: `Timeout waiting for: ${sel}` });
         }, ms);
