@@ -52,6 +52,7 @@ export function createMcpBridgeServer(
       title: 'Browser Bridge Status',
       description:
         'Check Antigravity Chrome Bridge connection status, active sessions, and pending command count.',
+      annotations: { readOnlyHint: true },
       inputSchema: {
         includeTraces: z.boolean().optional().describe('Include recent command traces'),
       },
@@ -637,6 +638,17 @@ export function createMcpBridgeServer(
       sessionId,
     }) => {
       try {
+        const hasSource =
+          Boolean(sourceTarget?.trim()) || (sourceX !== undefined && sourceY !== undefined);
+        const hasTarget =
+          Boolean(targetTarget?.trim()) || (targetX !== undefined && targetY !== undefined);
+        if (!hasSource || !hasTarget) {
+          return failTool(
+            new Error(
+              'Both source (sourceTarget or sourceX+sourceY) and target (targetTarget or targetX+targetY) are required',
+            ),
+          );
+        }
         const res = await client.dragAndDrop({
           sourceTarget,
           targetTarget,
@@ -782,6 +794,104 @@ export function createMcpBridgeServer(
           return failTool(new Error('workflowId is required when action is "run"'));
         }
         const res = await client.runWorkflow(workflowId, { stopOnError, sessionId });
+        return okJson(res);
+      } catch (err) {
+        return failTool(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'browser_clear_marks',
+    {
+      title: 'Clear Snapshot Marks',
+      description: 'Remove Set-of-Mark (@eN) overlay badges rendered by browser_snapshot.',
+      inputSchema: {
+        tabId: z.number().int().positive().optional().describe('Optional target tab ID'),
+        sessionId: z.string().min(1).optional().describe('Optional target session ID'),
+      },
+    },
+    async ({ tabId, sessionId }) => {
+      try {
+        const res = await client.clearMarks({ tabId, sessionId });
+        return okJson(res);
+      } catch (err) {
+        return failTool(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'browser_go_forward',
+    {
+      title: 'Browser History Forward',
+      description: 'Navigate forward in browser tab history.',
+      inputSchema: {
+        tabId: z.number().int().positive().optional().describe('Optional target tab ID'),
+        sessionId: z.string().min(1).optional().describe('Optional target session ID'),
+      },
+    },
+    async ({ tabId, sessionId }) => {
+      try {
+        const res = await client.goForward({ tabId, sessionId });
+        return okJson(res);
+      } catch (err) {
+        return failTool(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'browser_get_url',
+    {
+      title: 'Get Active Tab URL',
+      description: 'Get the current URL and title of the active or specified browser tab.',
+      annotations: { readOnlyHint: true },
+      inputSchema: {
+        tabId: z.number().int().positive().optional().describe('Optional target tab ID'),
+        sessionId: z.string().min(1).optional().describe('Optional target session ID'),
+      },
+    },
+    async ({ tabId, sessionId }) => {
+      try {
+        const res = await client.getUrl({ tabId, sessionId });
+        return okJson(res);
+      } catch (err) {
+        return failTool(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'browser_sessions',
+    {
+      title: 'List Extension Sessions',
+      description: 'List all connected Chrome extension sessions and profiles.',
+      annotations: { readOnlyHint: true },
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        const res = await client.sessions();
+        return okJson(res);
+      } catch (err) {
+        return failTool(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'browser_trace_stats',
+    {
+      title: 'Get Trace Statistics',
+      description:
+        'Get aggregate command execution statistics (total, success rate, average and p95 latency).',
+      annotations: { readOnlyHint: true },
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        const res = await client.getTraceStats();
         return okJson(res);
       } catch (err) {
         return failTool(err);

@@ -248,16 +248,19 @@ describe('@antigravity-bridge/mcp', () => {
 
     const listed = await mcpClient.listTools();
     const names = listed.tools.map((t) => t.name).sort();
-    expect(names).toHaveLength(25);
+    expect(names).toHaveLength(30);
     expect(names).toEqual([
       'browser_batch',
+      'browser_clear_marks',
       'browser_click',
       'browser_close_tab',
       'browser_console_logs',
       'browser_drag_and_drop',
       'browser_evaluate',
       'browser_get_text',
+      'browser_get_url',
       'browser_go_back',
+      'browser_go_forward',
       'browser_hover',
       'browser_navigate',
       'browser_network_logs',
@@ -267,10 +270,12 @@ describe('@antigravity-bridge/mcp', () => {
       'browser_screenshot',
       'browser_scroll',
       'browser_select',
+      'browser_sessions',
       'browser_snapshot',
       'browser_status',
       'browser_switch_tab',
       'browser_tabs',
+      'browser_trace_stats',
       'browser_type',
       'browser_upload_file',
       'browser_wait_for',
