@@ -39,6 +39,7 @@ function $<T extends Element>(selector: string): T {
   return el;
 }
 
+const themeToggleBtn = $<HTMLButtonElement>('#themeToggleBtn');
 const langToggleBtn = $<HTMLButtonElement>('#langToggleBtn');
 const statusPill = $<HTMLDivElement>('#statusPill');
 const statusText = $<HTMLSpanElement>('#statusText');
@@ -51,6 +52,8 @@ const tabPanels = Array.from(document.querySelectorAll<HTMLElement>('.tab-panel'
 const btnSnapOverlay = $<HTMLButtonElement>('#btnSnapOverlay');
 const btnClearMarks = $<HTMLButtonElement>('#btnClearMarks');
 const feedFeedback = $<HTMLDivElement>('#feedFeedback');
+const feedFilterInput = $<HTMLInputElement>('#feedFilterInput');
+const btnClearFeed = $<HTMLButtonElement>('#btnClearFeed');
 const feedCount = $<HTMLSpanElement>('#feedCount');
 const feedList = $<HTMLUListElement>('#feedList');
 
@@ -137,19 +140,27 @@ function updateStatusUI(status?: StatusPayload): void {
 
 function renderCommandFeed(history: CommandFeedItem[]): void {
   lastFeedHistory = history;
-  feedCount.textContent = String(history.length);
+  const query = feedFilterInput.value.trim().toLowerCase();
+  const filtered = query
+    ? history.filter((item) =>
+        `${item.action} ${item.source ?? ''} ${item.error ?? ''}`.toLowerCase().includes(query),
+      )
+    : history;
+
+  feedCount.textContent = query ? `${filtered.length}/${history.length}` : String(history.length);
   feedList.replaceChildren();
 
-  if (history.length === 0) {
+  if (filtered.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'empty-state';
-    empty.textContent = t(currentLocale, 'emptyFeed');
+    empty.textContent =
+      history.length === 0 ? t(currentLocale, 'emptyFeed') : t(currentLocale, 'emptyFeedFilter');
     feedList.appendChild(empty);
     return;
   }
 
   const fragment = document.createDocumentFragment();
-  for (const item of history) {
+  for (const item of filtered) {
     const li = document.createElement('li');
     li.className = 'feed-item';
 
@@ -351,6 +362,23 @@ function executeQuickRunner(): void {
   });
 }
 
+const UI_THEME_STORAGE_KEY = 'agb_ui_theme';
+let currentTheme: 'dark' | 'light' = 'dark';
+
+function applyTheme(theme: 'dark' | 'light'): void {
+  currentTheme = theme;
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.theme = theme;
+  }
+  themeToggleBtn.textContent = theme === 'light' ? '🌙' : '☀️';
+}
+
+themeToggleBtn.addEventListener('click', () => {
+  const next = currentTheme === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  void chrome.storage.local.set({ [UI_THEME_STORAGE_KEY]: next });
+});
+
 langToggleBtn.addEventListener('click', () => {
   const next: Locale = currentLocale === 'ja' ? 'en' : 'ja';
   applyLocale(next);
@@ -364,6 +392,14 @@ for (const btn of tabButtons) {
     }
   });
 }
+
+feedFilterInput.addEventListener('input', () => {
+  renderCommandFeed(lastFeedHistory);
+});
+
+btnClearFeed.addEventListener('click', () => {
+  renderCommandFeed([]);
+});
 
 btnSnapOverlay.addEventListener('click', () => {
   btnSnapOverlay.disabled = true;
@@ -480,11 +516,19 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (next === 'ja' || next === 'en') {
     applyLocale(next);
   }
+  const nextTheme = changes[UI_THEME_STORAGE_KEY]?.newValue;
+  if (nextTheme === 'dark' || nextTheme === 'light') {
+    applyTheme(nextTheme);
+  }
 });
 
 async function init(): Promise<void> {
   try {
-    const stored = await chrome.storage.local.get({ [UI_LOCALE_STORAGE_KEY]: '' });
+    const stored = await chrome.storage.local.get({
+      [UI_LOCALE_STORAGE_KEY]: '',
+      [UI_THEME_STORAGE_KEY]: 'dark',
+    });
+    applyTheme(stored[UI_THEME_STORAGE_KEY] === 'light' ? 'light' : 'dark');
     const saved = stored[UI_LOCALE_STORAGE_KEY];
     applyLocale(saved === 'ja' || saved === 'en' ? saved : currentLocale);
   } catch {

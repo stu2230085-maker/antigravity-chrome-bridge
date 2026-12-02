@@ -7,6 +7,8 @@ import type {
 import {
   buildEventsUrl,
   COMMAND_PARAM_TEMPLATES,
+  type CommandHistoryItem,
+  computeTraceStats,
   DashboardApiClient,
   extractImageDataUrl,
   extractSnapshotElements,
@@ -19,6 +21,7 @@ import {
   parseJsonParams,
   parseWorkflowSteps,
   prependTrace,
+  pushCommandHistory,
   saveStoredAuthToken,
   type TraceStatusFilter,
 } from './api.js';
@@ -80,6 +83,7 @@ const authTokenInput = byId<HTMLInputElement>('authTokenInput');
 const btnToggleToken = byId<HTMLButtonElement>('btnToggleToken');
 const btnLangJa = byId<HTMLButtonElement>('btnLangJa');
 const btnLangEn = byId<HTMLButtonElement>('btnLangEn');
+const btnThemeToggle = byId<HTMLButtonElement>('btnThemeToggle');
 const sessionCountBadge = byId<HTMLSpanElement>('sessionCountBadge');
 const sessionsGrid = byId<HTMLDivElement>('sessionsGrid');
 const commandStatusBadge = byId<HTMLSpanElement>('commandStatusBadge');
@@ -107,7 +111,49 @@ const traceStatusButtons = Array.from(
   document.querySelectorAll<HTMLButtonElement>('[data-trace-status]'),
 );
 const traceCountBadge = byId<HTMLSpanElement>('traceCountBadge');
+const btnExportTraces = byId<HTMLButtonElement>('btnExportTraces');
+const btnClearTraces = byId<HTMLButtonElement>('btnClearTraces');
 const tracesTableBody = byId<HTMLTableSectionElement>('tracesTableBody');
+const kpiSessionsValue = byId<HTMLElement>('kpiSessionsValue');
+const kpiSuccessRateValue = byId<HTMLElement>('kpiSuccessRateValue');
+const kpiLatencyValue = byId<HTMLElement>('kpiLatencyValue');
+const kpiWorkflowsValue = byId<HTMLElement>('kpiWorkflowsValue');
+const commandHistoryBar = byId<HTMLDivElement>('commandHistoryBar');
+const commandHistoryChips = byId<HTMLDivElement>('commandHistoryChips');
+
+let commandHistory: CommandHistoryItem[] = [];
+
+function renderCommandHistory(): void {
+  commandHistoryBar.hidden = commandHistory.length === 0;
+  commandHistoryChips.replaceChildren();
+  const fragment = document.createDocumentFragment();
+  for (const item of commandHistory) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'history-chip';
+    chip.textContent = item.action;
+    chip.title = `${item.action} ${item.paramsJson}`;
+    chip.addEventListener('click', () => {
+      customActionInput.value = item.action;
+      customParamsInput.value = item.paramsJson;
+      try {
+        void executeStudioCommand(item.action, parseJsonParams(item.paramsJson));
+      } catch {
+        customParamsInput.focus();
+      }
+    });
+    fragment.appendChild(chip);
+  }
+  commandHistoryChips.appendChild(fragment);
+}
+
+function renderKpiBar(): void {
+  const stats = computeTraceStats(state.traces);
+  kpiSessionsValue.textContent = String(state.sessions.length);
+  kpiSuccessRateValue.textContent = `${stats.successRate}%`;
+  kpiLatencyValue.textContent = `${formatDuration(stats.avgDurationMs)} / ${formatDuration(stats.p95DurationMs)}`;
+  kpiWorkflowsValue.textContent = String(state.workflows.length);
+}
 
 authTokenInput.value = state.authToken;
 
@@ -140,6 +186,7 @@ function setLocale(next: Locale): void {
   }
   renderWorkflows();
   renderTraces();
+  btnThemeToggle.title = currentTheme === 'light' ? t(next, 'themeDark') : t(next, 'themeLight');
 }
 
 function renderStatusHeader(): void {
@@ -155,6 +202,7 @@ function renderStatusHeader(): void {
 }
 
 function renderSessions(): void {
+  renderKpiBar();
   const prevSelection = state.selectedSessionId;
   sessionSelect.replaceChildren();
   const autoOpt = document.createElement('option');
@@ -234,6 +282,9 @@ function renderSessions(): void {
       const v = document.createElement('span');
       v.className = 'mono truncate';
       v.textContent = value;
+      if (label === t(state.locale, 'metaUptime')) {
+        v.dataset.sessionUptime = String(session.connectedAt);
+      }
       meta.append(k, v);
     }
 
@@ -244,6 +295,7 @@ function renderSessions(): void {
 }
 
 function renderTraces(): void {
+  renderKpiBar();
   const total = state.traces.length;
   const filtered = filterTraces(state.traces, state.traceFilter, state.traceStatusFilter);
   const isFiltered = state.traceFilter.trim().length > 0 || state.traceStatusFilter !== 'all';
@@ -357,6 +409,7 @@ function renderSnapshotElements(): void {
     labelTd.title = labelText;
 
     const actionTd = document.createElement('td');
+    actionTd.className = 'snapshot-actions-cell';
     const clickBtn = document.createElement('button');
     clickBtn.type = 'button';
     clickBtn.className = 'btn btn-sm btn-primary';
@@ -365,6 +418,24 @@ function renderSnapshotElements(): void {
       void executeStudioCommand('click', { ref: el.ref });
     });
     actionTd.appendChild(clickBtn);
+
+    if (
+      el.tagName === 'input' ||
+      el.tagName === 'textarea' ||
+      el.role === 'textbox' ||
+      el.role === 'searchbox'
+    ) {
+      const typeBtn = document.createElement('button');
+      typeBtn.type = 'button';
+      typeBtn.className = 'btn btn-sm btn-secondary';
+      typeBtn.textContent = t(state.locale, 'btnTypeRef');
+      typeBtn.addEventListener('click', () => {
+        customActionInput.value = 'type';
+        customParamsInput.value = JSON.stringify({ ref: el.ref, text: '' });
+        customParamsInput.focus();
+      });
+      actionTd.appendChild(typeBtn);
+    }
 
     tr.append(refTd, roleTd, labelTd, actionTd);
     fragment.appendChild(tr);
@@ -415,6 +486,11 @@ async function executeStudioCommand(
   action: string,
   params: Record<string, unknown>,
 ): Promise<void> {
+  commandHistory = pushCommandHistory(commandHistory, {
+    action,
+    paramsJson: JSON.stringify(params),
+  });
+  renderCommandHistory();
   commandStatusBadge.className = 'badge';
   commandStatusBadge.textContent = t(state.locale, 'statusRunning', { action });
   const startedAt = performance.now();
@@ -431,6 +507,7 @@ async function executeStudioCommand(
 }
 
 function renderWorkflows(): void {
+  renderKpiBar();
   workflowCountBadge.textContent = t(state.locale, 'badgeSavedCount', {
     count: state.workflows.length,
   });
@@ -701,6 +778,22 @@ for (const btn of traceStatusButtons) {
   });
 }
 
+btnExportTraces.addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state.traces, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `antigravity-traces-${Date.now()}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+});
+
+btnClearTraces.addEventListener('click', () => {
+  state.traces = [];
+  renderTraces();
+  renderKpiBar();
+});
+
 btnDownloadPreview.addEventListener('click', () => {
   if (!state.latestPreviewUrl) return;
   const link = document.createElement('a');
@@ -787,9 +880,34 @@ createWorkflowForm.addEventListener('submit', async (ev) => {
   }
 });
 
+const THEME_STORAGE_KEY = 'agb_ui_theme';
+let currentTheme: 'dark' | 'light' =
+  storageRef?.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+
+function applyTheme(theme: 'dark' | 'light'): void {
+  currentTheme = theme;
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.theme = theme;
+  }
+  btnThemeToggle.textContent = theme === 'light' ? '🌙' : '☀️';
+  btnThemeToggle.title =
+    theme === 'light' ? t(state.locale, 'themeDark') : t(state.locale, 'themeLight');
+  try {
+    storageRef?.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+btnThemeToggle.addEventListener('click', () => {
+  applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+});
+
+applyTheme(currentTheme);
 applyI18nToDom(state.locale);
 renderLangButtons();
 renderStatusHeader();
+renderKpiBar();
 snapshotCount.textContent = t(state.locale, 'countElements', { count: 0 });
 commandStatusBadge.textContent = t(state.locale, 'statusIdle');
 previewMeta.textContent = t(state.locale, 'previewNoCapture');
@@ -800,5 +918,13 @@ connectSse();
 setInterval(() => {
   if (!state.sseConnected) {
     void refreshSnapshotPolling();
+  } else {
+    const now = Date.now();
+    for (const el of sessionsGrid.querySelectorAll<HTMLElement>('[data-session-uptime]')) {
+      const connectedAt = Number(el.dataset.sessionUptime);
+      if (Number.isFinite(connectedAt)) {
+        el.textContent = formatUptime(connectedAt, now);
+      }
+    }
   }
 }, 5000);

@@ -75,9 +75,29 @@
           <button id="btnLangEn" class="lang-btn" type="button" data-lang="en">EN</button>
         </fieldset>
 
+        <button id="btnThemeToggle" class="btn btn-ghost btn-sm" type="button" aria-label="Toggle theme">☀️</button>
         <a class="btn btn-ghost btn-sm" href="/docs" target="_blank" rel="noreferrer" data-i18n="btnApiDocs">API Docs</a>
       </div>
     </header>
+
+    <section class="kpi-bar" aria-label="Live metrics">
+      <div class="kpi-card">
+        <span class="kpi-label" data-i18n="kpiSessions">Active Sessions</span>
+        <strong id="kpiSessionsValue" class="kpi-value mono">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label" data-i18n="kpiSuccessRate">Success Rate</span>
+        <strong id="kpiSuccessRateValue" class="kpi-value mono">100%</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label" data-i18n="kpiAvgLatency">Avg / P95 Latency</span>
+        <strong id="kpiLatencyValue" class="kpi-value mono">0ms / 0ms</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label" data-i18n="kpiWorkflows">Saved Workflows</span>
+        <strong id="kpiWorkflowsValue" class="kpi-value mono">0</strong>
+      </div>
+    </section>
 
     <main class="dashboard-grid">
       <!-- Panel 1: Connected Browser Profiles -->
@@ -162,6 +182,11 @@
             <button class="btn btn-primary" type="submit" data-i18n="btnRunCommand">Run Command</button>
           </div>
         </form>
+
+        <div id="commandHistoryBar" class="command-history-bar" hidden>
+          <span class="muted" data-i18n="recentCommands">Recent:</span>
+          <div id="commandHistoryChips" class="history-chips"></div>
+        </div>
 
         <div class="studio-results">
           <div class="studio-pane">
@@ -286,6 +311,8 @@
               <button class="seg-btn" type="button" data-trace-status="err" data-i18n="filterErr">Error</button>
             </fieldset>
             <span id="traceCountBadge" class="badge">0 traces</span>
+            <button id="btnExportTraces" class="btn btn-ghost btn-sm" type="button" data-i18n="btnExportTraces">Export JSON</button>
+            <button id="btnClearTraces" class="btn btn-ghost btn-sm" type="button" data-i18n="btnClearTraces">Clear</button>
           </div>
         </div>
 

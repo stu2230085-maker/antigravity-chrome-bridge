@@ -219,6 +219,19 @@ export async function runCli(argv: string[], ioOverrides: Partial<CliIo> = {}): 
         return 0;
       }
 
+      case 'stats': {
+        const res = await client.getTraceStats();
+        if (values.json) {
+          emitJson(res);
+        } else {
+          io.stdout(
+            `Traces: ${res.total} (ok=${res.successCount}, err=${res.errorCount}, rate=${res.successRate}%)`,
+          );
+          io.stdout(`Latency: avg=${res.avgDurationMs}ms p95=${res.p95DurationMs}ms`);
+        }
+        return 0;
+      }
+
       case 'traces': {
         const limit = parsePositiveIntFlag(values.limit, 'limit');
         const res = await client.traces(limit);

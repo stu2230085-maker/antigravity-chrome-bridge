@@ -226,6 +226,69 @@ export const COMMAND_PARAM_TEMPLATES: Record<string, string> = {
   clear_marks: '{}',
 };
 
+export interface TraceStats {
+  total: number;
+  successCount: number;
+  errorCount: number;
+  successRate: number;
+  avgDurationMs: number;
+  p95DurationMs: number;
+}
+
+export function computeTraceStats(traces: TraceEntry[]): TraceStats {
+  const total = traces.length;
+  if (total === 0) {
+    return {
+      total: 0,
+      successCount: 0,
+      errorCount: 0,
+      successRate: 100,
+      avgDurationMs: 0,
+      p95DurationMs: 0,
+    };
+  }
+
+  let successCount = 0;
+  let durationSum = 0;
+  const durations: number[] = new Array(total);
+
+  for (let i = 0; i < total; i++) {
+    const t = traces[i]!;
+    if (t.success) successCount++;
+    const d = Number.isFinite(t.durationMs) && t.durationMs >= 0 ? t.durationMs : 0;
+    durationSum += d;
+    durations[i] = d;
+  }
+
+  durations.sort((a, b) => a - b);
+  const p95Index = Math.min(total - 1, Math.floor(total * 0.95));
+
+  return {
+    total,
+    successCount,
+    errorCount: total - successCount,
+    successRate: Math.round((successCount / total) * 100),
+    avgDurationMs: Math.round(durationSum / total),
+    p95DurationMs: Math.round(durations[p95Index] ?? 0),
+  };
+}
+
+export interface CommandHistoryItem {
+  action: string;
+  paramsJson: string;
+}
+
+export function pushCommandHistory(
+  history: CommandHistoryItem[],
+  next: CommandHistoryItem,
+  maxSize = 6,
+): CommandHistoryItem[] {
+  const filtered = history.filter(
+    (item) => !(item.action === next.action && item.paramsJson === next.paramsJson),
+  );
+  return [next, ...filtered].slice(0, maxSize);
+}
+
 export function prependTrace(traces: TraceEntry[], next: TraceEntry, maxSize = 100): TraceEntry[] {
   const filtered = traces.filter((t) => t.id !== next.id);
   return [next, ...filtered].slice(0, maxSize);
