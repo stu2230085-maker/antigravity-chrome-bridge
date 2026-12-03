@@ -206,5 +206,10 @@ describe('@antigravity-bridge/extension command router', () => {
       image: 'data:image/png;base64,AAAA',
       tabId: 101,
     });
+
+    const backRes = await executeCommand({ action: 'go_back', params: {} });
+    expect(backRes).toEqual({ success: true, tabId: 101 });
+    const forwardRes = await executeCommand({ action: 'go_forward', params: {} });
+    expect(forwardRes).toEqual({ success: true, tabId: 101 });
   });
 });

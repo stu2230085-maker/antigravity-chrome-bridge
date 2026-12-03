@@ -46,15 +46,46 @@ export async function cmdSwitchTab(params: Record<string, unknown>): Promise<Com
   return { success: true, tabId };
 }
 
+function waitForHistoryNavigation(tabId: number, fallbackMs = 500): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      chrome.tabs.onUpdated?.removeListener(onUpdated);
+      chrome.tabs.onRemoved?.removeListener(onRemoved);
+      resolve();
+    };
+
+    const timer = setTimeout(finish, fallbackMs);
+
+    const onUpdated = (updatedTabId: number, changeInfo: chrome.tabs.TabChangeInfo): void => {
+      if (updatedTabId === tabId && changeInfo.status === 'complete') {
+        finish();
+      }
+    };
+    const onRemoved = (removedTabId: number): void => {
+      if (removedTabId === tabId) {
+        finish();
+      }
+    };
+
+    chrome.tabs.onUpdated?.addListener(onUpdated);
+    chrome.tabs.onRemoved?.addListener(onRemoved);
+  });
+}
+
 export async function cmdGoBack(params: Record<string, unknown>): Promise<CommandResult> {
   const tab = await resolveTab(params);
   if (tab.id === undefined) return { success: false, error: 'Resolved tab has no ID' };
 
+  const navWait = waitForHistoryNavigation(tab.id);
   await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: () => history.back(),
   });
-  await new Promise((r) => setTimeout(r, 500));
+  await navWait;
   return { success: true, tabId: tab.id };
 }
 
@@ -62,11 +93,12 @@ export async function cmdGoForward(params: Record<string, unknown>): Promise<Com
   const tab = await resolveTab(params);
   if (tab.id === undefined) return { success: false, error: 'Resolved tab has no ID' };
 
+  const navWait = waitForHistoryNavigation(tab.id);
   await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: () => history.forward(),
   });
-  await new Promise((r) => setTimeout(r, 500));
+  await navWait;
   return { success: true, tabId: tab.id };
 }
 
