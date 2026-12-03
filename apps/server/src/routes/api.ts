@@ -37,6 +37,8 @@ interface BatchExecutionSummary {
   results: BatchStepResult[];
 }
 
+const EMPTY_PARAMS: Record<string, unknown> = {};
+
 async function executeBatchSteps(
   sessionManager: SessionManager,
   steps: BatchStep[],
@@ -45,6 +47,7 @@ async function executeBatchSteps(
 ): Promise<BatchExecutionSummary> {
   const batchStartedAt = Date.now();
   const results: BatchStepResult[] = [];
+  let completedSteps = 0;
 
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
@@ -52,9 +55,17 @@ async function executeBatchSteps(
 
     const stepStartedAt = Date.now();
     try {
-      const outcome = await sessionManager.sendCommand(step.action, step.params ?? {}, sessionId);
+      const outcome = await sessionManager.sendCommand(
+        step.action,
+        step.params ?? EMPTY_PARAMS,
+        sessionId,
+      );
       const stepSuccess = outcome.result.success !== false;
       const stepError = typeof outcome.result.error === 'string' ? outcome.result.error : undefined;
+
+      if (stepSuccess) {
+        completedSteps++;
+      }
 
       results.push({
         index: i,
@@ -89,7 +100,6 @@ async function executeBatchSteps(
     }
   }
 
-  const completedSteps = results.filter((r) => r.success).length;
   const success = results.length === steps.length && completedSteps === steps.length;
 
   return {
