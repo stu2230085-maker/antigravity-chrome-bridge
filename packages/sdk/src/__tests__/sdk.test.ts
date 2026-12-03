@@ -549,6 +549,7 @@ describe('@antigravity-bridge/sdk', () => {
 
     await client.getContent('article', { allFrames: true });
     await client.getElements('a.link', { limit: 5 });
+    await client.clickAt(120, 240, { tabId: 3 });
     await client.iframeClick('button', { frameUrl: 'embed' });
     await client.iframeClickAt(10, 20, { frameUrl: 'embed' });
     await client.iframeGetElements('li', { limit: 3 });
@@ -557,12 +558,14 @@ describe('@antigravity-bridge/sdk', () => {
     expect(actions.map((a) => a.action)).toEqual([
       'get_content',
       'get_elements',
+      'click_at',
       'iframe_click',
       'iframe_click_at',
       'iframe_get_elements',
       'iframe_get_text',
     ]);
     expect(actions[0]?.params).toEqual({ selector: 'article', allFrames: true });
-    expect(actions[3]?.params).toEqual({ x: 10, y: 20, frameUrl: 'embed' });
+    expect(actions[2]?.params).toEqual({ x: 120, y: 240, tabId: 3 });
+    expect(actions[4]?.params).toEqual({ x: 10, y: 20, frameUrl: 'embed' });
   });
 });
