@@ -1,4 +1,4 @@
-import { KEEPALIVE_ALARM_NAME } from '@antigravity-bridge/protocol';
+import { KEEPALIVE_ALARM_NAME } from '@antigravity-bridge/protocol/constants';
 import { ensureTelemetryListeners } from '../engines/cdp/telemetry.js';
 import { executeCommand } from '../engines/scripting/index.js';
 import { recorderManager } from '../recorder/recorder-manager.js';

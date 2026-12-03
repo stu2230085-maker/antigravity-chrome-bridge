@@ -1,4 +1,4 @@
-import { DEFAULT_CDP_IDLE_DETACH_MS } from '@antigravity-bridge/protocol';
+import { DEFAULT_CDP_IDLE_DETACH_MS } from '@antigravity-bridge/protocol/constants';
 
 const CDP_PROTOCOL_VERSION = '1.3';
 

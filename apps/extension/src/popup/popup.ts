@@ -1,4 +1,4 @@
-import { DEFAULT_WS_URL } from '@antigravity-bridge/protocol';
+import { DEFAULT_WS_URL } from '@antigravity-bridge/protocol/constants';
 import {
   applyI18nToDom,
   deriveDashboardUrl,
