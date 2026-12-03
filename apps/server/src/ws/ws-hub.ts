@@ -53,9 +53,9 @@ export function attachWsHub(
       return;
     }
 
-    const headerToken = extractBearerToken(req.headers.authorization);
+    const headerToken = requireToken ? extractBearerToken(req.headers.authorization) : undefined;
     let queryToken: string | undefined;
-    if (req.url?.includes('token=')) {
+    if (requireToken && !headerToken && req.url?.includes('token=')) {
       try {
         const reqUrl = new URL(req.url, 'http://localhost');
         queryToken = reqUrl.searchParams.get('token')?.trim() || undefined;
@@ -114,18 +114,17 @@ export function attachWsHub(
     }
 
     ws.on('message', (raw) => {
+      const text = raw.toString();
       let data: Record<string, unknown>;
       try {
-        const parsedJson: unknown = JSON.parse(raw.toString());
+        const parsedJson: unknown = JSON.parse(text);
         if (typeof parsedJson !== 'object' || parsedJson === null || Array.isArray(parsedJson)) {
           logger.warn('Received non-object JSON message from extension');
           return;
         }
         data = parsedJson as Record<string, unknown>;
       } catch {
-        logger.warn(
-          `Received non-JSON message from extension: ${raw.toString().substring(0, 200)}`,
-        );
+        logger.warn(`Received non-JSON message from extension: ${text.substring(0, 200)}`);
         return;
       }
 
