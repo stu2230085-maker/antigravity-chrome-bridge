@@ -128,9 +128,15 @@ export class BridgeClientError extends Error {
   }
 }
 
+const REF_TARGET_RE = /^@e\d+$/;
+
 export function splitTarget(target: string): { ref?: string; selector?: string } {
   const trimmed = target.trim();
-  if (/^@e\d+$/.test(trimmed)) {
+  if (
+    trimmed.charCodeAt(0) === 64 &&
+    trimmed.charCodeAt(1) === 101 &&
+    REF_TARGET_RE.test(trimmed)
+  ) {
     return { ref: trimmed };
   }
   return { selector: trimmed };
@@ -365,6 +371,15 @@ export class AntigravityBridgeClient {
   ): Promise<Record<string, unknown>> {
     const { sessionId, ...rest } = opts;
     return this.command('click', { ...splitTarget(target), ...rest }, { sessionId });
+  }
+
+  clickAt(
+    x: number,
+    y: number,
+    opts: CommandCallOptions & { allFrames?: boolean } = {},
+  ): Promise<Record<string, unknown>> {
+    const { sessionId, ...rest } = opts;
+    return this.command('click_at', { x, y, ...rest }, { sessionId });
   }
 
   type(
