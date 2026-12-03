@@ -59,11 +59,11 @@ export function createMcpBridgeServer(
     },
     async ({ includeTraces }) => {
       try {
-        const status = await client.status();
         if (includeTraces) {
-          const traces = await client.traces(10);
+          const [status, traces] = await Promise.all([client.status(), client.traces(10)]);
           return okJson({ ...status, recentTraces: traces.traces });
         }
+        const status = await client.status();
         return okJson(status);
       } catch (err) {
         return failTool(err);
