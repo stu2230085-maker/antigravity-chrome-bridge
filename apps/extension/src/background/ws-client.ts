@@ -168,7 +168,10 @@ export class WsClient {
           this.broadcastStatus();
         };
 
-        socket.onmessage = async (event: MessageEvent<string>) => {
+        socket.onmessage = async (event: MessageEvent<unknown>) => {
+          if (typeof event.data !== 'string') {
+            return;
+          }
           let message: Record<string, unknown>;
           try {
             const parsed: unknown = JSON.parse(event.data);
@@ -261,6 +264,8 @@ export class WsClient {
 
   disconnect(): void {
     this.manualDisconnect = true;
+    this.reconnectAttempts = 0;
+    this.lastError = null;
     this.clearReconnectTimer();
     this.stopKeepalive();
     if (this.ws) {
@@ -334,10 +339,11 @@ export class WsClient {
 
   private scheduleReconnect(): void {
     this.clearReconnectTimer();
-    const delay = Math.min(
+    const baseDelay = Math.min(
       BASE_RECONNECT_DELAY_MS * 2 ** this.reconnectAttempts,
       MAX_RECONNECT_DELAY_MS,
     );
+    const delay = baseDelay + Math.floor(Math.random() * 500);
     this.reconnectAttempts += 1;
     this.reconnectTimer = setTimeout(() => {
       void this.connect();
