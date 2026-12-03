@@ -31,9 +31,14 @@ function failTool(err: unknown): CallToolResult {
 }
 
 export function parseImageDataUrl(dataUrl: string): { mimeType: string; data: string } {
-  const match = /^data:([^;]+);base64,(.*)$/s.exec(dataUrl);
-  if (match?.[1] && match[2] !== undefined) {
-    return { mimeType: match[1], data: match[2] };
+  if (dataUrl.startsWith('data:')) {
+    const markerIdx = dataUrl.indexOf(';base64,', 5);
+    if (markerIdx > 5) {
+      return {
+        mimeType: dataUrl.slice(5, markerIdx),
+        data: dataUrl.slice(markerIdx + 8),
+      };
+    }
   }
   return { mimeType: 'image/png', data: dataUrl };
 }
@@ -381,6 +386,7 @@ export function createMcpBridgeServer(
     {
       title: 'List Browser Tabs',
       description: 'List all open browser tabs and group membership.',
+      annotations: { readOnlyHint: true },
       inputSchema: {
         sessionId: z.string().min(1).optional(),
       },
@@ -567,6 +573,7 @@ export function createMcpBridgeServer(
     {
       title: 'Get Visible Text',
       description: 'Extract visible text from the page or a specific element.',
+      annotations: { readOnlyHint: true },
       inputSchema: {
         selector: z
           .string()
