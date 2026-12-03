@@ -11,12 +11,12 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:9222',
-      '/command': 'http://127.0.0.1:9222',
-      '/status': 'http://127.0.0.1:9222',
-      '/health': 'http://127.0.0.1:9222',
-      '/openapi.json': 'http://127.0.0.1:9222',
-      '/docs': 'http://127.0.0.1:9222',
+      '/api': 'http://127.0.0.1:8766',
+      '/command': 'http://127.0.0.1:8766',
+      '/status': 'http://127.0.0.1:8766',
+      '/health': 'http://127.0.0.1:8766',
+      '/openapi.json': 'http://127.0.0.1:8766',
+      '/docs': 'http://127.0.0.1:8766',
     },
   },
 });

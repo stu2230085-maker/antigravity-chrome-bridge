@@ -927,16 +927,36 @@ void refreshSnapshotPolling();
 void refreshWorkflows();
 connectSse();
 
+function refreshSessionUptimes(): void {
+  if (state.sessions.length === 0) return;
+  const now = Date.now();
+  for (const el of sessionsGrid.querySelectorAll<HTMLElement>('[data-session-uptime]')) {
+    const connectedAt = Number(el.dataset.sessionUptime);
+    if (Number.isFinite(connectedAt)) {
+      el.textContent = formatUptime(connectedAt, now);
+    }
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      if (!state.sseConnected) {
+        void refreshSnapshotPolling();
+      } else {
+        refreshSessionUptimes();
+      }
+    }
+  });
+}
+
 setInterval(() => {
+  if (typeof document !== 'undefined' && document.hidden) {
+    return;
+  }
   if (!state.sseConnected) {
     void refreshSnapshotPolling();
   } else {
-    const now = Date.now();
-    for (const el of sessionsGrid.querySelectorAll<HTMLElement>('[data-session-uptime]')) {
-      const connectedAt = Number(el.dataset.sessionUptime);
-      if (Number.isFinite(connectedAt)) {
-        el.textContent = formatUptime(connectedAt, now);
-      }
-    }
+    refreshSessionUptimes();
   }
 }, 5000);
