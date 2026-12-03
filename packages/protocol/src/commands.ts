@@ -43,6 +43,12 @@ export const COMMAND_ACTIONS = [
 export const CommandActionSchema = z.enum(COMMAND_ACTIONS);
 export type CommandAction = z.infer<typeof CommandActionSchema>;
 
+const COMMAND_ACTION_SET: ReadonlySet<string> = new Set<string>(COMMAND_ACTIONS);
+
+export function isCommandAction(action: string): action is CommandAction {
+  return COMMAND_ACTION_SET.has(action);
+}
+
 // ============================================================================
 // Common parameter schemas
 // ============================================================================
@@ -358,19 +364,20 @@ export type CommandValidationResult =
   | { ok: true; data: TypedCommand }
   | { ok: false; error: string };
 
+const EMPTY_PARAMS: Record<string, unknown> = {};
+
 export function validateTypedCommand(
   action: string,
-  params: Record<string, unknown> = {},
+  params: Record<string, unknown> = EMPTY_PARAMS,
 ): CommandValidationResult {
-  if (!Object.hasOwn(CommandParamsSchemas, action)) {
+  if (!isCommandAction(action)) {
     return {
       ok: false,
       error: `Unknown command action "${action}"`,
     };
   }
 
-  const typedAction = action as CommandAction;
-  const parsedParams = CommandParamsSchemas[typedAction].safeParse(params);
+  const parsedParams = CommandParamsSchemas[action].safeParse(params);
   if (!parsedParams.success) {
     const issue = parsedParams.error.issues[0];
     const field = issue && issue.path.length > 0 ? ` (${issue.path.join('.')})` : '';
@@ -382,6 +389,6 @@ export function validateTypedCommand(
 
   return {
     ok: true,
-    data: { action: typedAction, params: parsedParams.data } as TypedCommand,
+    data: { action, params: parsedParams.data } as TypedCommand,
   };
 }
