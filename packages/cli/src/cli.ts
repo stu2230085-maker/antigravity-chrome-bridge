@@ -57,9 +57,11 @@ export function printHelp(): string {
   return HELP_TEXT;
 }
 
+const WHITESPACE_RE = /\s+/g;
+
 export function formatSnapshotElement(el: SnapshotElement): string {
   const rawText = (el.label || el.text || el.placeholder || el.href || '').trim();
-  const displayText = rawText.replace(/\s+/g, ' ').slice(0, 80);
+  const displayText = rawText.replace(WHITESPACE_RE, ' ').slice(0, 80);
   const quoted = displayText ? ` "${displayText}"` : '';
   const extra = el.value !== undefined && el.value !== '' ? ` (value="${el.value}")` : '';
   return `${el.ref} [${el.role}]${quoted}${extra}`;
@@ -71,7 +73,7 @@ function decodeBase64DataUrl(dataUrl: string): Uint8Array {
   if (!base64) {
     throw new Error('Empty screenshot data URL');
   }
-  return Uint8Array.from(Buffer.from(base64, 'base64'));
+  return Buffer.from(base64, 'base64');
 }
 
 function validateBatchSteps(steps: unknown[]): BatchStep[] {
