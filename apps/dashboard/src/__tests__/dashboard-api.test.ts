@@ -250,6 +250,33 @@ describe('@antigravity-bridge/dashboard API & formatting helpers', () => {
     expect(stats.successRate).toBe(67);
     expect(stats.avgDurationMs).toBe(60);
     expect(stats.p95DurationMs).toBe(100);
+
+    const sanitized = computeTraceStats([
+      {
+        id: 'x1',
+        sessionId: 's1',
+        action: 'click',
+        startedAt: 1,
+        durationMs: Number.NaN,
+        success: true,
+      },
+      {
+        id: 'x2',
+        sessionId: 's1',
+        action: 'click',
+        startedAt: 2,
+        durationMs: -50,
+        success: true,
+      },
+    ]);
+    expect(sanitized).toEqual({
+      total: 2,
+      successCount: 2,
+      errorCount: 0,
+      successRate: 100,
+      avgDurationMs: 0,
+      p95DurationMs: 0,
+    });
   });
 
   it('deduplicates and caps recent command history', () => {
