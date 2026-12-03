@@ -18,7 +18,7 @@ import {
   type SecurityConfig,
   validateCommandPolicyWithCompiled,
 } from '../middleware/security.js';
-import type { BridgeEventBus } from '../services/event-bus.js';
+import type { BridgeEvent, BridgeEventBus } from '../services/event-bus.js';
 import { NoConnectedSessionError, type SessionManager } from '../services/session-manager.js';
 import type { TraceStore } from '../services/trace-store.js';
 import type { WorkflowStore } from '../services/workflow-store.js';
@@ -27,6 +27,7 @@ import { buildOpenApiSpec, renderDocsHtml } from './openapi.js';
 
 const SSE_TEXT_ENCODER = new TextEncoder();
 const SSE_HEARTBEAT_CHUNK = SSE_TEXT_ENCODER.encode(': heartbeat\n\n');
+const sseEventBytesCache = new WeakMap<BridgeEvent, Uint8Array>();
 
 interface BatchExecutionSummary {
   success: boolean;
@@ -100,8 +101,18 @@ async function executeBatchSteps(
   };
 }
 
-function formatSseMessage(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+function encodeSseMessage(event: string, data: unknown): Uint8Array {
+  return SSE_TEXT_ENCODER.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+function encodeBridgeEvent(event: BridgeEvent): Uint8Array {
+  const cached = sseEventBytesCache.get(event);
+  if (cached) {
+    return cached;
+  }
+  const encoded = encodeSseMessage(event.type, event.data);
+  sseEventBytesCache.set(event, encoded);
+  return encoded;
 }
 
 function findPolicyViolation(
@@ -441,10 +452,6 @@ export function createApiApp(
           }
         };
 
-        const safeEnqueue = (chunk: string) => {
-          safeEnqueueBytes(SSE_TEXT_ENCODER.encode(chunk));
-        };
-
         const closeStream = () => {
           if (closed) return;
           cleanup();
@@ -456,15 +463,15 @@ export function createApiApp(
         };
 
         // Initial snapshot event
-        safeEnqueue(
-          formatSseMessage('snapshot', {
+        safeEnqueueBytes(
+          encodeSseMessage('snapshot', {
             sessions: sessionManager.listSessions(),
             traces: traceStore.list(),
           }),
         );
 
         unsubscribe = eventBus.subscribe((event) => {
-          safeEnqueue(formatSseMessage(event.type, event.data));
+          safeEnqueueBytes(encodeBridgeEvent(event));
         }, closeStream);
 
         heartbeatTimer = setInterval(() => {
