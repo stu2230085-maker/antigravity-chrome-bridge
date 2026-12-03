@@ -456,6 +456,7 @@ describe('@antigravity-bridge/server security middleware', () => {
       'chrome-extension://abcdefghijklmnop',
       'http://127.0.0.1:8766',
       'https://panel.corp.example',
+      'https://Panel.Corp.Example',
     ]) {
       const okOriginRes = await fetch(`http://127.0.0.1:${httpPort}/command`, {
         method: 'POST',
@@ -467,6 +468,12 @@ describe('@antigravity-bridge/server security middleware', () => {
       });
       expect(okOriginRes.status, `Expected 200 for origin ${origin}`).toBe(200);
     }
+
+    // Repeated forbidden origin stays rejected when cached
+    const repeatedEvilRes = await fetch(`http://127.0.0.1:${httpPort}/status`, {
+      headers: { Origin: 'https://evil.example' },
+    });
+    expect(repeatedEvilRes.status).toBe(403);
 
     // Simple-Request CSRF Content-Type -> 415
     for (const contentType of [

@@ -131,16 +131,33 @@ export function isAllowedOrigin(
   return false;
 }
 
+const MAX_ORIGIN_CACHE_ENTRIES = 256;
+
 export function createCsrfAndOriginMiddleware(config: SecurityConfig = {}): MiddlewareHandler {
   const compiledAllowedOrigins = compileAllowedOrigins(config.allowedOrigins);
+  const originDecisionCache = new Map<string, boolean>();
 
   return async (c, next) => {
     const origin = c.req.header('origin');
-    if (origin !== undefined && !isAllowedOrigin(origin, compiledAllowedOrigins)) {
-      return c.json({ error: `Forbidden origin: ${origin}` }, 403);
+    if (origin !== undefined) {
+      let allowed = originDecisionCache.get(origin);
+      if (allowed === undefined) {
+        allowed = isAllowedOrigin(origin, compiledAllowedOrigins);
+        if (originDecisionCache.size >= MAX_ORIGIN_CACHE_ENTRIES) {
+          const oldest = originDecisionCache.keys().next().value;
+          if (oldest !== undefined) {
+            originDecisionCache.delete(oldest);
+          }
+        }
+        originDecisionCache.set(origin, allowed);
+      }
+      if (!allowed) {
+        return c.json({ error: `Forbidden origin: ${origin}` }, 403);
+      }
     }
 
-    if (c.req.method === 'POST' || c.req.method.toUpperCase() === 'POST') {
+    const method = c.req.method;
+    if (method === 'POST' || (method.length === 4 && method.toUpperCase() === 'POST')) {
       const contentType = c.req.header('content-type');
       if (contentType !== undefined) {
         const semiIdx = contentType.indexOf(';');
