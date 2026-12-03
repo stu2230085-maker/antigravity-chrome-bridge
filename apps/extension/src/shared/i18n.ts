@@ -1,4 +1,4 @@
-import { DEFAULT_HTTP_PORT } from '@antigravity-bridge/protocol';
+import { DEFAULT_HTTP_PORT } from '@antigravity-bridge/protocol/constants';
 
 export type Locale = 'ja' | 'en';
 

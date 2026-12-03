@@ -1,4 +1,4 @@
-import { TAB_GROUP_COLOR, TAB_GROUP_TITLE } from '@antigravity-bridge/protocol';
+import { TAB_GROUP_COLOR, TAB_GROUP_TITLE } from '@antigravity-bridge/protocol/constants';
 
 let antigravityGroupId: number | null = null;
 let ensureTabGroupInFlight: Promise<number> | null = null;

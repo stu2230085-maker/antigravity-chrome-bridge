@@ -3,7 +3,7 @@ import {
   KEEPALIVE_ALARM_NAME,
   KEEPALIVE_ALARM_PERIOD_MINUTES,
   KEEPALIVE_INTERVAL_MS,
-} from '@antigravity-bridge/protocol';
+} from '@antigravity-bridge/protocol/constants';
 import { executeCommand } from '../engines/scripting/index.js';
 import { recorderManager } from '../recorder/recorder-manager.js';
 import { getCurrentGroupId } from './tab-group.js';
