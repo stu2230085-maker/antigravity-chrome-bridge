@@ -294,6 +294,7 @@ describe('@antigravity-bridge/server saved workflows & SSE events', () => {
     const uiRes = await fetch(`http://127.0.0.1:${httpPort}/ui/`);
     expect(uiRes.status).toBe(200);
     expect(uiRes.headers.get('content-type')).toContain('text/html');
+    expect(uiRes.headers.get('cache-control')).toBe('no-cache');
     const html = await uiRes.text();
     expect(html).toContain('Antigravity');
 
@@ -302,11 +303,13 @@ describe('@antigravity-bridge/server saved workflows & SSE events', () => {
     const cssRes = await fetch(`http://127.0.0.1:${httpPort}/ui/${cssMatch?.[1]}`);
     expect(cssRes.status).toBe(200);
     expect(cssRes.headers.get('content-type')).toContain('text/css');
+    expect(cssRes.headers.get('cache-control')).toContain('immutable');
 
     const jsMatch = html.match(/src="\.\/(assets\/[^"]+\.js)"/);
     expect(jsMatch?.[1]).toBeTruthy();
     const jsRes = await fetch(`http://127.0.0.1:${httpPort}/ui/${jsMatch?.[1]}`);
     expect(jsRes.status).toBe(200);
     expect(jsRes.headers.get('content-type')).toContain('application/javascript');
+    expect(jsRes.headers.get('cache-control')).toContain('immutable');
   });
 });

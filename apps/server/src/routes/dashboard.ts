@@ -42,6 +42,7 @@ export interface DashboardAsset {
   bytes: Uint8Array<ArrayBuffer>;
   contentType: string;
   etag: string;
+  cacheControl: string;
 }
 
 interface CachedDashboardAsset extends DashboardAsset {
@@ -59,6 +60,13 @@ export function clearDashboardAssetCache(): void {
   assetCache.clear();
 }
 
+function touchCacheEntry(key: string, entry: CachedDashboardAsset): void {
+  if (assetCache.size > 1) {
+    assetCache.delete(key);
+    assetCache.set(key, entry);
+  }
+}
+
 export function readDashboardAsset(
   dashboardDir: string,
   requestPath: string,
@@ -70,12 +78,14 @@ export function readDashboardAsset(
   const cached = assetCache.get(cacheKey);
   if (cached) {
     if (now - cached.checkedAt < STAT_REVALIDATE_MS) {
+      touchCacheEntry(cacheKey, cached);
       return cached;
     }
     try {
       const stat = statSync(cached.filePath);
       if (!stat.isDirectory() && stat.mtimeMs === cached.mtimeMs && stat.size === cached.size) {
         cached.checkedAt = now;
+        touchCacheEntry(cacheKey, cached);
         return cached;
       }
     } catch {
@@ -101,10 +111,12 @@ export function readDashboardAsset(
     stat = null;
   }
 
+  let isSpaFallback = false;
   if (!stat || stat.isDirectory()) {
     // Fallback to index.html for SPA subpaths without file extension
     if (!relativeTarget.includes('.')) {
       fileToServe = resolve(rootDir, 'index.html');
+      isSpaFallback = true;
       try {
         stat = statSync(fileToServe);
       } catch {
@@ -125,12 +137,15 @@ export function readDashboardAsset(
   const ext = extname(fileToServe).toLowerCase();
   const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
   const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+  const isHashedAsset = !isSpaFallback && relativeTarget.startsWith('assets/');
+  const cacheControl = isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
 
   const entry: CachedDashboardAsset = {
     content,
     bytes,
     contentType,
     etag,
+    cacheControl,
     filePath: fileToServe,
     mtimeMs: stat.mtimeMs,
     size: stat.size,

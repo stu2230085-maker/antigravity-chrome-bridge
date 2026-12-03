@@ -207,7 +207,7 @@ export function createApiApp(
         status: 304,
         headers: {
           ETag: asset.etag,
-          'Cache-Control': 'no-cache',
+          'Cache-Control': asset.cacheControl,
         },
       });
     }
@@ -216,7 +216,7 @@ export function createApiApp(
       headers: {
         'Content-Type': asset.contentType,
         ETag: asset.etag,
-        'Cache-Control': 'no-cache',
+        'Cache-Control': asset.cacheControl,
       },
     });
   });
