@@ -696,6 +696,24 @@ describe('@antigravity-bridge/extension Phase 2 engines', () => {
     expect(debuggerManager.isAttached(202)).toBe(false);
   });
 
+  it('aborts and cleans up when detach occurs while CDP attach is in flight', async () => {
+    let resolveAttach: (() => void) | undefined;
+    mockChrome.debugger.attach.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveAttach = resolve;
+        }),
+    );
+
+    const attachPromise = debuggerManager.ensureAttached(303);
+    const detachPromise = debuggerManager.detach(303);
+    resolveAttach?.();
+
+    await expect(attachPromise).rejects.toThrow('CDP attach cancelled for tab 303');
+    await detachPromise;
+    expect(debuggerManager.isAttached(303)).toBe(false);
+  });
+
   it('rejects non-ws serverUrl in WsClient and exposes lastError in getStatus', async () => {
     const chromeWithStorage = mockChrome as unknown as Record<string, unknown>;
     const prevStorage = chromeWithStorage.storage;
