@@ -142,6 +142,13 @@ export function splitTarget(target: string): { ref?: string; selector?: string }
   return { selector: trimmed };
 }
 
+const EMPTY_PARAMS: Record<string, unknown> = {};
+const EMPTY_OPTIONS: Record<string, never> = {};
+
+function computeBackoffMs(attempt: number): number {
+  return Math.min(1000, 50 * 2 ** attempt) + Math.floor(Math.random() * 25);
+}
+
 export class AntigravityBridgeClient {
   public readonly baseUrl: string;
   public readonly sessionId?: string;
@@ -167,7 +174,7 @@ export class AntigravityBridgeClient {
     if (parsedBaseUrl.protocol !== 'http:' && parsedBaseUrl.protocol !== 'https:') {
       throw new BridgeClientError(`Unsupported baseUrl protocol: "${parsedBaseUrl.protocol}"`);
     }
-    this.baseUrl = rawUrl.replace(/\/+$/, '');
+    this.baseUrl = rawUrl.endsWith('/') ? rawUrl.replace(/\/+$/, '') : rawUrl;
     this.sessionId = options.sessionId;
     this.authToken = options.authToken;
     this.timeoutMs =
@@ -234,8 +241,7 @@ export class AntigravityBridgeClient {
             (isGet && response.status >= 500);
           if (retryableStatus && attempt < this.retries) {
             lastError = new BridgeClientError(errMsg, response.status, data);
-            const backoffMs = Math.min(1000, 50 * 2 ** attempt) + Math.floor(Math.random() * 25);
-            await new Promise((resolve) => setTimeout(resolve, backoffMs));
+            await new Promise((resolve) => setTimeout(resolve, computeBackoffMs(attempt)));
             continue;
           }
           throw new BridgeClientError(errMsg, response.status, data);
@@ -263,8 +269,7 @@ export class AntigravityBridgeClient {
           const msg = err instanceof Error ? err.message : String(err);
           throw new BridgeClientError(msg);
         }
-        const backoffMs = Math.min(1000, 50 * 2 ** attempt) + Math.floor(Math.random() * 25);
-        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+        await new Promise((resolve) => setTimeout(resolve, computeBackoffMs(attempt)));
       } finally {
         clearTimeout(timer);
       }
@@ -295,8 +300,8 @@ export class AntigravityBridgeClient {
 
   async command<T extends Record<string, unknown> = Record<string, unknown>>(
     action: string,
-    params: Record<string, unknown> = {},
-    opts: { sessionId?: string } = {},
+    params: Record<string, unknown> = EMPTY_PARAMS,
+    opts: { sessionId?: string } = EMPTY_OPTIONS,
   ): Promise<T> {
     const response = await this.requestJson<{
       success: boolean;
