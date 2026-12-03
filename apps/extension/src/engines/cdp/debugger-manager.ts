@@ -11,6 +11,7 @@ interface AttachedTabState {
 class DebuggerManager {
   private readonly attachedTabs = new Map<number, AttachedTabState>();
   private readonly attachInFlight = new Map<number, Promise<void>>();
+  private readonly cancelledAttaches = new Set<number>();
   private listenersRegistered = false;
   private idleDetachMs: number;
 
@@ -67,6 +68,9 @@ class DebuggerManager {
     if (chrome.debugger?.onDetach) {
       chrome.debugger.onDetach.addListener((source) => {
         if (source.tabId !== undefined) {
+          if (this.attachInFlight.has(source.tabId)) {
+            this.cancelledAttaches.add(source.tabId);
+          }
           this.clearIdleTimer(source.tabId);
           this.attachedTabs.delete(source.tabId);
         }
@@ -75,6 +79,9 @@ class DebuggerManager {
 
     if (chrome.tabs?.onRemoved) {
       chrome.tabs.onRemoved.addListener((tabId) => {
+        if (this.attachInFlight.has(tabId)) {
+          this.cancelledAttaches.add(tabId);
+        }
         this.clearIdleTimer(tabId);
         this.attachedTabs.delete(tabId);
       });
@@ -107,12 +114,16 @@ class DebuggerManager {
       return pending;
     }
 
+    this.cancelledAttaches.delete(tabId);
     const attachPromise = (async () => {
       let didAttach = false;
       try {
         if (!this.attachedTabs.has(tabId)) {
           await chrome.debugger.attach({ tabId }, CDP_PROTOCOL_VERSION);
           didAttach = true;
+          if (this.cancelledAttaches.has(tabId)) {
+            throw new Error(`CDP attach cancelled for tab ${tabId}`);
+          }
           this.attachedTabs.set(tabId, { domainsEnabled: false, telemetryPinned: false });
         }
 
@@ -124,6 +135,9 @@ class DebuggerManager {
             chrome.debugger.sendCommand({ tabId }, 'Page.enable'),
             chrome.debugger.sendCommand({ tabId }, 'DOM.enable'),
           ]);
+          if (this.cancelledAttaches.has(tabId)) {
+            throw new Error(`CDP attach cancelled for tab ${tabId}`);
+          }
           state.domainsEnabled = true;
         }
       } catch (err) {
@@ -135,6 +149,7 @@ class DebuggerManager {
         throw err;
       } finally {
         this.attachInFlight.delete(tabId);
+        this.cancelledAttaches.delete(tabId);
       }
     })();
 
@@ -157,6 +172,9 @@ class DebuggerManager {
   }
 
   async detach(tabId: number): Promise<void> {
+    if (this.attachInFlight.has(tabId)) {
+      this.cancelledAttaches.add(tabId);
+    }
     this.clearIdleTimer(tabId);
     this.attachedTabs.delete(tabId);
     try {
@@ -170,6 +188,7 @@ class DebuggerManager {
     this.clearAllIdleTimers();
     this.attachedTabs.clear();
     this.attachInFlight.clear();
+    this.cancelledAttaches.clear();
     this.listenersRegistered = false;
     this.idleDetachMs = DEFAULT_CDP_IDLE_DETACH_MS;
   }
