@@ -380,5 +380,23 @@ describe('@antigravity-bridge/protocol', () => {
     expect(out).toContain('placeholder="Enter \\"name\\""');
     expect(out).toContain('href="https://example.com/?q=\\"1\\""');
     expect(out).toContain('checked=true disabled @(11,20 100x40)');
+
+    const deduped = formatCompactSnapshot({
+      title: 'OnlyTitle',
+      elements: [
+        {
+          ref: '@e2',
+          role: 'textbox',
+          tagName: 'input',
+          label: 'Search items',
+          text: '',
+          placeholder: '  Search\n  items  ',
+          visible: true,
+          rect: { x: 0, y: 0, width: 100, height: 30 },
+        },
+      ],
+    });
+    expect(deduped).toContain('Page: OnlyTitle');
+    expect(deduped).not.toContain('placeholder=');
   });
 });

@@ -244,10 +244,15 @@ export const NetworkLogEntrySchema = z.object({
 
 export type NetworkLogEntry = z.infer<typeof NetworkLogEntrySchema>;
 
-function formatCompactString(raw: string, maxLen: number): string {
-  const normalized = raw.replace(/\s+/g, ' ').trim();
+const WHITESPACE_RE = /\s+/g;
+
+function normalizeCompactText(raw: string): string {
+  return raw.replace(WHITESPACE_RE, ' ').trim();
+}
+
+function formatNormalizedCompactString(normalized: string, maxLen: number): string {
   const truncated = normalized.length > maxLen ? `${normalized.slice(0, maxLen - 1)}…` : normalized;
-  return truncated.replace(/"/g, '\\"');
+  return truncated.includes('"') ? truncated.replaceAll('"', '\\"') : truncated;
 }
 
 /**
@@ -261,25 +266,34 @@ export function formatCompactSnapshot(input: {
 }): string {
   const lines: string[] = [];
   if (input.title || input.url) {
-    const header = [input.title, input.url ? `(${input.url})` : ''].filter(Boolean).join(' ');
+    const header =
+      input.title && input.url
+        ? `${input.title} (${input.url})`
+        : input.title || (input.url ? `(${input.url})` : '');
     lines.push(`Page: ${header}`);
   }
   lines.push(`Interactive Elements (${input.elements.length}):`);
 
-  for (const el of input.elements) {
-    const displayLabel = (el.label || el.text || '').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < input.elements.length; i++) {
+    const el = input.elements[i];
+    if (!el) continue;
+
+    const displayLabel = normalizeCompactText(el.label || el.text || '');
     const parts = [`[${el.ref}]`, el.role];
     if (displayLabel) {
-      parts.push(`"${formatCompactString(displayLabel, 80)}"`);
+      parts.push(`"${formatNormalizedCompactString(displayLabel, 80)}"`);
     }
     if (el.value !== undefined && el.value.length > 0) {
-      parts.push(`value="${formatCompactString(el.value, 60)}"`);
+      parts.push(`value="${formatNormalizedCompactString(normalizeCompactText(el.value), 60)}"`);
     }
-    if (el.placeholder && el.placeholder.replace(/\s+/g, ' ').trim() !== displayLabel) {
-      parts.push(`placeholder="${formatCompactString(el.placeholder, 40)}"`);
+    if (el.placeholder) {
+      const normalizedPlaceholder = normalizeCompactText(el.placeholder);
+      if (normalizedPlaceholder && normalizedPlaceholder !== displayLabel) {
+        parts.push(`placeholder="${formatNormalizedCompactString(normalizedPlaceholder, 40)}"`);
+      }
     }
     if (el.href) {
-      parts.push(`href="${formatCompactString(el.href, 80)}"`);
+      parts.push(`href="${formatNormalizedCompactString(normalizeCompactText(el.href), 80)}"`);
     }
     if (el.checked !== undefined) {
       parts.push(`checked=${el.checked}`);
