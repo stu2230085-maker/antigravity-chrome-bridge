@@ -345,6 +345,10 @@ describe('@antigravity-bridge/extension Phase 2 engines', () => {
     const emptyConsole = await executeCommand({ action: 'get_console_logs', params: {} });
     expect(emptyConsole).toMatchObject({ success: true, count: 0, logs: [] });
 
+    mockChrome.emitDebuggerEvent(101, 'Network.dataReceived', {
+      requestId: 'noop',
+      dataLength: 42,
+    });
     mockChrome.emitDebuggerEvent(101, 'Runtime.consoleAPICalled', {
       type: 'error',
       args: [{ type: 'string', value: 'Boom!' }],
@@ -352,7 +356,11 @@ describe('@antigravity-bridge/extension Phase 2 engines', () => {
     });
     mockChrome.emitDebuggerEvent(101, 'Runtime.consoleAPICalled', {
       type: 'log',
-      args: [{ type: 'string', value: 'Info message' }],
+      args: [
+        { type: 'string', value: 'Info message' },
+        { type: 'number', value: 42 },
+        { type: 'boolean', value: true },
+      ],
       timestamp: 1001,
     });
     mockChrome.emitDebuggerEvent(101, 'Runtime.exceptionThrown', {

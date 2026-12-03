@@ -89,9 +89,24 @@ function mapConsoleType(type: unknown): ConsoleLogEntry['level'] {
   return 'log';
 }
 
+const HANDLED_CDP_EVENTS = new Set([
+  'Runtime.consoleAPICalled',
+  'Runtime.exceptionThrown',
+  'Network.requestWillBeSent',
+  'Network.responseReceived',
+  'Network.loadingFailed',
+]);
+
 function formatRemoteArg(arg: Record<string, unknown>): string {
   if (typeof arg.value === 'string') return arg.value;
-  if (arg.value !== undefined) return JSON.stringify(arg.value);
+  if (typeof arg.value === 'number' || typeof arg.value === 'boolean') return String(arg.value);
+  if (arg.value !== undefined) {
+    try {
+      return JSON.stringify(arg.value);
+    } catch {
+      return '[Object]';
+    }
+  }
   if (typeof arg.description === 'string') return arg.description;
   if (typeof arg.type === 'string') return `[${arg.type}]`;
   return '';
@@ -103,13 +118,21 @@ export function handleDebuggerEvent(
   params?: Record<string, unknown>,
 ): void {
   const tabId = source.tabId;
-  if (tabId === undefined || !params) return;
+  if (tabId === undefined || !params || !HANDLED_CDP_EVENTS.has(method)) return;
 
   const buf = getOrCreateBuffer(tabId);
 
   if (method === 'Runtime.consoleAPICalled') {
     const args = Array.isArray(params.args) ? (params.args as Array<Record<string, unknown>>) : [];
-    const text = args.map(formatRemoteArg).filter(Boolean).join(' ');
+    let text = '';
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (!arg) continue;
+      const formatted = formatRemoteArg(arg);
+      if (formatted) {
+        text = text ? `${text} ${formatted}` : formatted;
+      }
+    }
     const stackTrace = params.stackTrace as
       | { callFrames?: Array<{ url?: string; lineNumber?: number }> }
       | undefined;
