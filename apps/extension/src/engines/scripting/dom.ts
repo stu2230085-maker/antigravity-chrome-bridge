@@ -34,12 +34,14 @@ export async function cmdClick(params: Record<string, unknown>): Promise<Command
         const queryDeep = (root: Document | ShadowRoot, selectorStr: string): Element | null => {
           const direct = root.querySelector(selectorStr);
           if (direct) return direct;
-          const hosts = root.querySelectorAll('*');
-          for (const host of hosts) {
-            if (host.shadowRoot) {
-              const found = queryDeep(host.shadowRoot, selectorStr);
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+          let node = walker.nextNode() as Element | null;
+          while (node) {
+            if (node.shadowRoot) {
+              const found = queryDeep(node.shadowRoot, selectorStr);
               if (found) return found;
             }
+            node = walker.nextNode() as Element | null;
           }
           return null;
         };
@@ -158,12 +160,14 @@ export async function cmdType(params: Record<string, unknown>): Promise<CommandR
         const queryDeep = (root: Document | ShadowRoot, selectorStr: string): Element | null => {
           const direct = root.querySelector(selectorStr);
           if (direct) return direct;
-          const hosts = root.querySelectorAll('*');
-          for (const host of hosts) {
-            if (host.shadowRoot) {
-              const found = queryDeep(host.shadowRoot, selectorStr);
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+          let node = walker.nextNode() as Element | null;
+          while (node) {
+            if (node.shadowRoot) {
+              const found = queryDeep(node.shadowRoot, selectorStr);
               if (found) return found;
             }
+            node = walker.nextNode() as Element | null;
           }
           return null;
         };
@@ -228,12 +232,14 @@ export async function cmdHover(params: Record<string, unknown>): Promise<Command
       const queryDeep = (root: Document | ShadowRoot, selectorStr: string): Element | null => {
         const direct = root.querySelector(selectorStr);
         if (direct) return direct;
-        const hosts = root.querySelectorAll('*');
-        for (const host of hosts) {
-          if (host.shadowRoot) {
-            const found = queryDeep(host.shadowRoot, selectorStr);
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode() as Element | null;
+        while (node) {
+          if (node.shadowRoot) {
+            const found = queryDeep(node.shadowRoot, selectorStr);
             if (found) return found;
           }
+          node = walker.nextNode() as Element | null;
         }
         return null;
       };
@@ -279,12 +285,14 @@ export async function cmdSelect(params: Record<string, unknown>): Promise<Comman
       const queryDeep = (root: Document | ShadowRoot, selectorStr: string): Element | null => {
         const direct = root.querySelector(selectorStr);
         if (direct) return direct;
-        const hosts = root.querySelectorAll('*');
-        for (const host of hosts) {
-          if (host.shadowRoot) {
-            const found = queryDeep(host.shadowRoot, selectorStr);
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode() as Element | null;
+        while (node) {
+          if (node.shadowRoot) {
+            const found = queryDeep(node.shadowRoot, selectorStr);
             if (found) return found;
           }
+          node = walker.nextNode() as Element | null;
         }
         return null;
       };
@@ -328,12 +336,14 @@ export async function cmdScroll(params: Record<string, unknown>): Promise<Comman
       const queryDeep = (root: Document | ShadowRoot, selectorStr: string): Element | null => {
         const direct = root.querySelector(selectorStr);
         if (direct) return direct;
-        const hosts = root.querySelectorAll('*');
-        for (const host of hosts) {
-          if (host.shadowRoot) {
-            const found = queryDeep(host.shadowRoot, selectorStr);
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        let node = walker.nextNode() as Element | null;
+        while (node) {
+          if (node.shadowRoot) {
+            const found = queryDeep(node.shadowRoot, selectorStr);
             if (found) return found;
           }
+          node = walker.nextNode() as Element | null;
         }
         return null;
       };
