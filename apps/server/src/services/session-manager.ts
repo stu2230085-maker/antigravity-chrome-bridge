@@ -32,6 +32,8 @@ export class NoConnectedSessionError extends Error {
   }
 }
 
+const EMPTY_PARAMS: Record<string, unknown> = {};
+
 export class SessionManager {
   private readonly sessions = new Map<string, ExtensionSession>();
   private readonly socketToSessionId = new Map<WebSocket, string>();
@@ -165,6 +167,10 @@ export class SessionManager {
   }
 
   resolveTargetSession(requestedSessionId?: string): ExtensionSession | undefined {
+    if (this.sessions.size === 0) {
+      return undefined;
+    }
+
     if (requestedSessionId) {
       const target = this.sessions.get(requestedSessionId);
       if (target && target.ws.readyState === WebSocket.OPEN) {
@@ -197,6 +203,9 @@ export class SessionManager {
   }
 
   hasConnectedSession(): boolean {
+    if (this.sessions.size === 0) {
+      return false;
+    }
     for (const session of this.sessions.values()) {
       if (session.ws.readyState === WebSocket.OPEN) {
         return true;
@@ -210,6 +219,9 @@ export class SessionManager {
   }
 
   listSessions(): SessionSummary[] {
+    if (this.sessions.size === 0) {
+      return [];
+    }
     const summaries: SessionSummary[] = [];
     for (const s of this.sessions.values()) {
       if (s.ws.readyState === WebSocket.OPEN) {
@@ -229,7 +241,7 @@ export class SessionManager {
 
   sendCommand(
     action: string,
-    params: Record<string, unknown> = {},
+    params: Record<string, unknown> = EMPTY_PARAMS,
     requestedSessionId?: string,
   ): Promise<{ id: string; sessionId: string; result: Record<string, unknown> }> {
     const session = this.resolveTargetSession(requestedSessionId);
