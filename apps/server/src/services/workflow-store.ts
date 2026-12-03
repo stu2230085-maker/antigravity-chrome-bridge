@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   type SavedWorkflow,
@@ -22,13 +22,17 @@ export class WorkflowStore {
     this.loadFromDisk();
   }
 
-  list(): SavedWorkflow[] {
+  private getSortedWorkflows(): readonly SavedWorkflow[] {
     if (this.cachedList === null) {
       this.cachedList = Array.from(this.workflows.values()).sort(
         (a, b) => b.updatedAt - a.updatedAt,
       );
     }
-    return this.cachedList.slice();
+    return this.cachedList;
+  }
+
+  list(): SavedWorkflow[] {
+    return this.getSortedWorkflows().slice();
   }
 
   get(id: string): SavedWorkflow | undefined {
@@ -106,7 +110,12 @@ export class WorkflowStore {
       this.dirEnsured = true;
     }
     const tmpPath = `${this.filePath}.${process.pid}.tmp`;
-    writeFileSync(tmpPath, JSON.stringify(this.list(), null, 2), 'utf8');
-    renameSync(tmpPath, this.filePath);
+    try {
+      writeFileSync(tmpPath, JSON.stringify(this.getSortedWorkflows(), null, 2), 'utf8');
+      renameSync(tmpPath, this.filePath);
+    } catch (err) {
+      rmSync(tmpPath, { force: true });
+      throw err;
+    }
   }
 }
