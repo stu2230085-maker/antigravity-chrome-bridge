@@ -55,25 +55,10 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
         existingOverlay.remove();
       }
 
-      const interactiveSelectors = [
-        'a[href]',
-        'button',
-        'input',
-        'select',
-        'textarea',
-        'summary',
-        '[role]',
-        '[contenteditable="true"]',
-        '[onclick]',
-      ];
-      const semanticSelectors = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
-      const query = onlyInteractive
-        ? interactiveSelectors.join(', ')
-        : [...interactiveSelectors, ...semanticSelectors].join(', ');
-
       const rawElements: HTMLElement[] = [];
       const staleRefElements: Element[] = [];
       const labelMapByRoot = new Map<Document | ShadowRoot, Map<string, string>>();
+      const whitespaceRe = /\s+/g;
 
       const isCandidate = (node: Element): boolean => {
         const tag = node.tagName;
@@ -105,6 +90,13 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
         );
       };
 
+      const readPlainText = (node: HTMLElement): string => {
+        if (node.childElementCount === 0) {
+          return node.textContent || '';
+        }
+        return node.innerText || node.textContent || '';
+      };
+
       const indexLabelsForRoot = (root: Document | ShadowRoot): Map<string, string> => {
         let map = labelMapByRoot.get(root);
         if (map) return map;
@@ -115,7 +107,7 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
           if (!lbl) continue;
           const forId = lbl.getAttribute('for');
           if (forId && !map.has(forId)) {
-            const text = (lbl.innerText || lbl.textContent || '').trim();
+            const text = readPlainText(lbl).trim();
             if (text) {
               map.set(forId, text);
             }
@@ -128,6 +120,11 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
       // Single-pass collection (and deferred stale-ref clearing to avoid mid-read DOM writes)
       const collectElements = (root: Document | ShadowRoot): void => {
         if (!withShadowDom) {
+          const interactiveSelectors =
+            'a[href], button, input, select, textarea, summary, [role], [contenteditable="true"], [onclick]';
+          const query = onlyInteractive
+            ? interactiveSelectors
+            : `${interactiveSelectors}, h1, h2, h3, h4, h5, h6`;
           const prevRefs = root.querySelectorAll('[data-agb-ref]');
           for (let i = 0; i < prevRefs.length; i++) {
             const el = prevRefs[i];
@@ -196,7 +193,7 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
               const refEl =
                 scope.querySelector<HTMLElement>(`#${CSS.escape(id)}`) ??
                 document.getElementById(id);
-              return refEl?.innerText?.trim() ?? '';
+              return refEl ? readPlainText(refEl).trim() : '';
             })
             .filter(Boolean)
             .join(' ');
@@ -211,7 +208,7 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
 
         const parentLabel = el.closest('label');
         if (parentLabel) {
-          const text = (parentLabel.innerText || parentLabel.textContent || '').trim();
+          const text = readPlainText(parentLabel).trim();
           if (text) return text;
         }
 
@@ -253,7 +250,8 @@ export async function cmdSnapshot(params: Record<string, unknown>): Promise<Comm
 
         const tagName = el.tagName.toLowerCase();
         const inputEl = el as Partial<HTMLInputElement & HTMLAnchorElement>;
-        const rawText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        const textSource = tagName === 'input' ? '' : readPlainText(el);
+        const rawText = textSource ? textSource.replace(whitespaceRe, ' ').trim() : '';
         const text = rawText.slice(0, 200);
         const label = inferLabel(el, rawText);
 
