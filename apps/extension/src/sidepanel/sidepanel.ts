@@ -85,6 +85,8 @@ let lastRecorderState: RecorderPayload | undefined;
 let currentSteps: RecordedStep[] = [];
 let isQuickRunning = false;
 let hasRunnerResult = false;
+let activeTabName = 'feed';
+let exportPreviewDirty = true;
 
 function applyLocale(locale: Locale): void {
   currentLocale = locale;
@@ -249,10 +251,16 @@ function renderRecorderState(state?: RecorderPayload): void {
     stepList.appendChild(fragment);
   }
 
-  refreshExportPreview();
+  if (activeTabName === 'recorder') {
+    exportPreviewDirty = false;
+    refreshExportPreview();
+  } else {
+    exportPreviewDirty = true;
+  }
 }
 
 function switchTab(tabName: string): void {
+  activeTabName = tabName;
   for (const btn of tabButtons) {
     const active = btn.dataset.tab === tabName;
     btn.classList.toggle('active', active);
@@ -260,6 +268,10 @@ function switchTab(tabName: string): void {
   }
   for (const panel of tabPanels) {
     panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+  }
+  if (tabName === 'recorder' && exportPreviewDirty) {
+    exportPreviewDirty = false;
+    refreshExportPreview();
   }
 }
 
