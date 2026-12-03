@@ -1,23 +1,41 @@
-# Antigravity Chrome Bridge 
+<div align="center">
+
+# Antigravity Chrome Bridge
+
+**実在の Chrome ブラウザを AI エージェント・CLI・SDK・Web UI から自在に操るフルスタック・オートメーション基盤**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Chrome](https://img.shields.io/badge/Chrome-116%2B%20MV3-brightgreen.svg)](https://www.google.com/chrome/)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933.svg)](https://nodejs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6.svg)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6.svg)](https://www.typescriptlang.org/)
 [![MCP Ready](https://img.shields.io/badge/MCP-Ready-8b5cf6.svg)](https://modelcontextprotocol.io/)
+[![UI](https://img.shields.io/badge/UI-日本語%20%2F%20EN%20•%20Light%20%2F%20Dark-06b6d4.svg)](#-ui--ユーザー体験)
 
-Antigravity / AIエージェント / スクリプトから **実在の Chrome ブラウザ** を自在に操作するための、フルスタック・ブラウザオートメーション基盤です。本家使えないとき用。
+[ハイライト](#-ハイライト) • [UI & ユーザー体験](#-ui--ユーザー体験) • [システム構成](#-システム構成--モノレポ構成) • [クイックスタート](#-クイックスタート) • [4つの操作インターフェース](#-4つの操作インターフェース)
+
+</div>
 
 ---
 
-##  ハイライト
+## ✨ ハイライト
 
-- **🎯 AI Snapshot (`@eN`) & Set-of-Mark**: ページ内の操作可能要素を抽出し、`@e1`・`@e2` などの安定した参照IDを付与。`--overlay` で画面上に視覚バッジを描画したスクリーンショットも取得でき、AIエージェントが迷わずクリック・入力できます。
+- **🎯 AI Snapshot (`@eN`) & Set-of-Mark**: ページ内の操作可能要素を抽出し、`@e1`・`@e2` などの安定した参照 ID を付与。`--overlay` で画面上に視覚バッジを描画したスクリーンショットも取得でき、AI エージェントが迷わずクリック・入力できます。
 - **⚡ Dual Engine (`Scripting + CDP`)**: 通常の高速な `chrome.scripting` エンジンに加え、`chrome.debugger` (CDP) エンジンを自動/明示的に切り替え可能。信頼済みキーボード入力 (`press_key`)、ドラッグ＆ドロップ、ファイルアップロード、フルページスクリーンショット、コンソール/ネットワークログ監視に対応。
-- **🔌 MCP / CLI (`agb`) / TypeScript SDK / HTTP API**: AIクライアント向けの公式 MCP サーバー (`@antigravity-bridge/mcp`)、軽快な CLI (`agb`)、型安全な SDK (`@antigravity-bridge/sdk`)、v1完全互換の HTTP API の4系統を提供。
-- **🎬 Chrome Side Panel & Action Recorder**: 拡張機能の Side Panel に **Antigravity Studio** を内蔵。Live Command Feed のリアルタイム監視に加え、ブラウザ操作を録画して **Batch JSON / `agb` CLI / TypeScript SDK** コードへ即座にエクスポートできます。
-- **🖥️ Web Control Center (`/ui`) & OpenAPI (`/docs`)**: サーバー起動と同時に `http://localhost:8766/ui` でリアルタイムダッシュボードが利用可能。SSE による実行トレース配信や保存済みワークフローのワンクリック実行に対応。
+- **🖥️ Web Control Center (`/ui`) & Chrome Extension Studio**: 日本語 / 英語切替、Light / Dark テーマ、ライブ KPI バー（成功率・平均/P95 レイテンシ）、コマンド履歴チップ、SSE リアルタイムトレース、Action Recorder を統合。
+- **🔌 MCP / CLI (`agb`) / TypeScript SDK / HTTP API**: AI クライアント向けの公式 MCP サーバー (`@antigravity-bridge/mcp`)、軽快な CLI (`agb`)、型安全な SDK (`@antigravity-bridge/sdk`)、v1 完全互換の HTTP API の 4 系統を提供。
 - **🛡️ Multi-Profile & Security**: 複数ブラウザプロファイルの `sessionId` ルーティング、Bearer トークン認証、ドメイン許可/ブロックポリシー、`file://` アクセス制御、スライディングウィンドウ・レート制限を標準装備。
+
+---
+
+## 🖥️ UI & ユーザー体験
+
+Web Control Center（`/ui`）と Chrome 拡張機能（Popup / Side Panel）は、**日本語 / 英語の即時切替** と **Light / Dark テーマ** に統一対応しています。
+
+| サーフェス | 主な UI 機能 | 使いやすさ・高速化ポイント |
+| :--- | :--- | :--- |
+| **Web Control Center (`/ui`)** | • ライブ KPI バー（セッション数・成功率・平均/P95 レイテンシ・ワークフロー数）<br>• 接続済みプロファイルカード（クリックで操作対象を切替）<br>• AI Snapshot (`@eN`) 要素一覧 & ワンクリック操作<br>• Live Preview（PNG 保存）& JSON 出力（ワンクリックコピー）<br>• 保存済みワークフロー管理 & SSE ライブトレース | • `@eN` リアルタイム検索（`Esc` でクリア）& `input` 要素の `Type` クイック入力<br>• 最近のコマンド履歴チップから 1 クリック再実行<br>• トレース検索・ステータス絞込（すべて/成功/エラー）・JSON エクスポート<br>• `DocumentFragment` 一括描画 & インプレース Uptime 更新 |
+| **Chrome Popup** | • ワンクリック接続 / 切断・プロファイル設定<br>• `Enter` キー接続・認証トークン表示切替<br>• Web Control Center (`/ui`) 1 クリック起動 | • 言語・テーマ設定を `chrome.storage.local` 経由で Side Panel とリアルタイム同期 |
+| **Chrome Side Panel (Studio)** | • **Live Feed**: リアルタイムコマンド履歴（検索・クリア対応）<br>• **Action Recorder**: 操作録画 → Batch JSON / `agb` CLI / TS SDK 出力<br>• **Quick Runner**: `navigate` / `snapshot` / `click` / `evaluate` / `get_url` / `screenshot` | • `Ctrl/Cmd + Enter` で即時コマンド実行（多重実行ガード付き）<br>• `DocumentFragment` による高速な履歴・ステップ描画 |
 
 ---
 
