@@ -16,6 +16,7 @@ import {
   formatCompactSnapshot,
   HelloMessageSchema,
   HttpCommandRequestSchema,
+  isCommandAction,
   KeepaliveAckMessageSchema,
   NetworkLogEntrySchema,
   SavedWorkflowSchema,
@@ -45,9 +46,13 @@ describe('@antigravity-bridge/protocol', () => {
     expect(COMMAND_ACTIONS).toHaveLength(32);
     expect(new Set(COMMAND_ACTIONS).size).toBe(32);
     for (const action of COMMAND_ACTIONS) {
+      expect(isCommandAction(action)).toBe(true);
       expect(CommandActionSchema.parse(action)).toBe(action);
       expect(CommandParamsSchemas[action]).toBeDefined();
     }
+    expect(isCommandAction('toString')).toBe(false);
+    expect(isCommandAction('__proto__')).toBe(false);
+    expect(isCommandAction('unknown_action')).toBe(false);
   });
 
   it('validates typed commands for all v1 and v2 action categories', () => {
