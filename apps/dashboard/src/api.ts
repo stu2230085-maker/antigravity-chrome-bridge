@@ -250,26 +250,30 @@ export function computeTraceStats(traces: TraceEntry[]): TraceStats {
 
   let successCount = 0;
   let durationSum = 0;
-  const durations: number[] = new Array(total);
+  const durations = new Float64Array(total);
+  let validCount = 0;
 
   for (let i = 0; i < total; i++) {
-    const t = traces[i]!;
+    const t = traces[i];
+    if (!t) continue;
     if (t.success) successCount++;
     const d = Number.isFinite(t.durationMs) && t.durationMs >= 0 ? t.durationMs : 0;
     durationSum += d;
-    durations[i] = d;
+    durations[validCount++] = d;
   }
 
-  durations.sort((a, b) => a - b);
-  const p95Index = Math.min(total - 1, Math.floor(total * 0.95));
+  const sortedDurations = validCount === total ? durations : durations.subarray(0, validCount);
+  sortedDurations.sort();
+  const effectiveTotal = validCount || 1;
+  const p95Index = Math.min(effectiveTotal - 1, Math.floor(effectiveTotal * 0.95));
 
   return {
-    total,
+    total: validCount,
     successCount,
-    errorCount: total - successCount,
-    successRate: Math.round((successCount / total) * 100),
-    avgDurationMs: Math.round(durationSum / total),
-    p95DurationMs: Math.round(durations[p95Index] ?? 0),
+    errorCount: validCount - successCount,
+    successRate: Math.round((successCount / effectiveTotal) * 100),
+    avgDurationMs: Math.round(durationSum / effectiveTotal),
+    p95DurationMs: Math.round(sortedDurations[p95Index] ?? 0),
   };
 }
 
