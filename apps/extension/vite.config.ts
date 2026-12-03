@@ -34,7 +34,7 @@ export default defineConfig({
     outDir: resolve(__dirname, 'dist'),
     emptyOutDir: true,
     target: 'chrome116',
-    minify: false,
+    minify: 'esbuild',
     rollupOptions: {
       input: {
         background: resolve(__dirname, 'src/background/index.ts'),
