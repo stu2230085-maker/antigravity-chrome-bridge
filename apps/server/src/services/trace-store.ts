@@ -1,11 +1,30 @@
 import { DEFAULT_TRACE_BUFFER_SIZE, type TraceEntry } from '@antigravity-bridge/protocol';
 import type { BridgeEventBus } from './event-bus.js';
 
+export interface TraceStats {
+  total: number;
+  successCount: number;
+  errorCount: number;
+  successRate: number;
+  avgDurationMs: number;
+  p95DurationMs: number;
+}
+
+const EMPTY_TRACE_STATS: TraceStats = {
+  total: 0,
+  successCount: 0,
+  errorCount: 0,
+  successRate: 100,
+  avgDurationMs: 0,
+  p95DurationMs: 0,
+};
+
 export class TraceStore {
   private readonly maxEntries: number;
   private readonly entries: (TraceEntry | undefined)[];
   private head = 0;
   private count = 0;
+  private cachedStats: TraceStats | null = null;
 
   constructor(
     maxEntries = DEFAULT_TRACE_BUFFER_SIZE,
@@ -26,6 +45,7 @@ export class TraceStore {
     } else {
       this.head = (this.head + 1) % this.maxEntries;
     }
+    this.cachedStats = null;
     this.eventBus?.emitTrace(entry);
   }
 
@@ -46,34 +66,24 @@ export class TraceStore {
     this.entries.fill(undefined);
     this.head = 0;
     this.count = 0;
+    this.cachedStats = null;
   }
 
   get size(): number {
     return this.count;
   }
 
-  stats(): {
-    total: number;
-    successCount: number;
-    errorCount: number;
-    successRate: number;
-    avgDurationMs: number;
-    p95DurationMs: number;
-  } {
+  stats(): TraceStats {
     if (this.count === 0) {
-      return {
-        total: 0,
-        successCount: 0,
-        errorCount: 0,
-        successRate: 100,
-        avgDurationMs: 0,
-        p95DurationMs: 0,
-      };
+      return { ...EMPTY_TRACE_STATS };
+    }
+    if (this.cachedStats !== null) {
+      return { ...this.cachedStats };
     }
 
     let successCount = 0;
     let durationSum = 0;
-    const durations: number[] = new Array(this.count);
+    const durations = new Float64Array(this.count);
 
     for (let i = 0; i < this.count; i++) {
       const idx = (this.head + i) % this.maxEntries;
@@ -84,10 +94,10 @@ export class TraceStore {
       durations[i] = d;
     }
 
-    durations.sort((a, b) => a - b);
+    durations.sort();
     const p95Idx = Math.min(this.count - 1, Math.floor(this.count * 0.95));
 
-    return {
+    this.cachedStats = {
       total: this.count,
       successCount,
       errorCount: this.count - successCount,
@@ -95,5 +105,7 @@ export class TraceStore {
       avgDurationMs: Math.round(durationSum / this.count),
       p95DurationMs: Math.round(durations[p95Idx] ?? 0),
     };
+
+    return { ...this.cachedStats };
   }
 }

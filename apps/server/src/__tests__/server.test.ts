@@ -462,6 +462,42 @@ describe('@antigravity-bridge/server integration', () => {
       avgDurationMs: 0,
       p95DurationMs: 0,
     });
+
+    system.traceStore.record({
+      id: 't1',
+      sessionId: 's1',
+      action: 'navigate',
+      startedAt: 1,
+      durationMs: 100,
+      success: true,
+    });
+    system.traceStore.record({
+      id: 't2',
+      sessionId: 's1',
+      action: 'click',
+      startedAt: 2,
+      durationMs: 20,
+      success: false,
+      error: 'miss',
+    });
+
+    const populated = (await (
+      await fetch(`http://127.0.0.1:${httpPort}/api/v2/traces/stats`)
+    ).json()) as typeof body;
+    expect(populated).toEqual({
+      total: 2,
+      successCount: 1,
+      errorCount: 1,
+      successRate: 50,
+      avgDurationMs: 60,
+      p95DurationMs: 100,
+    });
+
+    system.traceStore.clear();
+    const afterClear = (await (
+      await fetch(`http://127.0.0.1:${httpPort}/api/v2/traces/stats`)
+    ).json()) as typeof body;
+    expect(afterClear.total).toBe(0);
   });
 
   it('rejects cross-session command responses and validates trace limit and workflow id', async () => {
