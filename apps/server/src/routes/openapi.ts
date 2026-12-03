@@ -572,7 +572,7 @@ export function buildOpenApiSpec(serverUrl = `http://127.0.0.1:${DEFAULT_HTTP_PO
           required: [
             'total',
             'successCount',
-            'failureCount',
+            'errorCount',
             'successRate',
             'avgDurationMs',
             'p95DurationMs',
@@ -580,7 +580,7 @@ export function buildOpenApiSpec(serverUrl = `http://127.0.0.1:${DEFAULT_HTTP_PO
           properties: {
             total: { type: 'integer' },
             successCount: { type: 'integer' },
-            failureCount: { type: 'integer' },
+            errorCount: { type: 'integer' },
             successRate: { type: 'number' },
             avgDurationMs: { type: 'number' },
             p95DurationMs: { type: 'number' },

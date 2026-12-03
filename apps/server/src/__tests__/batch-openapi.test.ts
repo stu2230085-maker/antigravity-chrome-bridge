@@ -181,9 +181,13 @@ describe('@antigravity-bridge/server batch and OpenAPI endpoints', () => {
     expect(openApiRes.status).toBe(200);
     const openApi = (await openApiRes.json()) as {
       paths: Record<string, unknown>;
-      components: { securitySchemes?: Record<string, unknown> };
+      components: {
+        securitySchemes?: Record<string, unknown>;
+        schemas?: { TraceStatsResponse?: { required?: string[] } };
+      };
     };
     expect(openApi.paths['/api/v2/traces/stats']).toBeDefined();
     expect(openApi.components.securitySchemes?.bearerAuth).toBeDefined();
+    expect(openApi.components.schemas?.TraceStatsResponse?.required).toContain('errorCount');
   });
 });
