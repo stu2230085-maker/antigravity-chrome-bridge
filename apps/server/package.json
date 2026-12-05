@@ -30,9 +30,9 @@
   "devDependencies": {
     "@antigravity-bridge/dashboard": "workspace:*",
     "@types/node": "^26.6.11",
-    "@types/ws": "^8.18.1",
-    "tsx": "^4.19.4",
-    "typescript": "^5.8.3",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }
 }
