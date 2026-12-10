@@ -34,9 +34,9 @@
   },
   "devDependencies": {
     "@antigravity-bridge/server": "workspace:*",
-    "@types/node": "^26.6.11",
-    "typescript": "^5.8.3",
+    "@types/node": "^26.6.12",
+    "typescript": "^5.9.3",
     "vitest": "^5.1.2",
-    "ws": "^8.18.2"
+    "ws": "^8.23.2"
   }
 }
